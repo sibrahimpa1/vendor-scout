@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, ChevronDown, ExternalLink as ExternalIcon, Minus, PhoneCall } from "lucide-react";
+import { PhoneCall } from "lucide-react";
 import type { ReactNode } from "react";
 import { HelpTip } from "./help-tip";
 
@@ -8,88 +8,21 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
 }
 
-/** One number in a page header's stats strip, with a short status pill. */
-export function HeaderStat({ label, value, pill, tone = "neutral", help }: { label: string; value: ReactNode; pill?: ReactNode; tone?: "neutral" | "good" | "warn" | "bad" | "accent"; help?: string }) {
+/** The top of a page: title, one line on what the page is for, its key numbers, and one action. */
+export function PageIntro({ title, intro, stats, action, children }: { title: string; intro: ReactNode; stats?: ReactNode; action?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="min-w-0 px-3 first:pl-0 sm:px-5 sm:first:pl-5">
-      <div className="flex items-center gap-1.5 text-xs text-muted">
-        {label}
-        {help && <HelpTip text={help} label={label} />}
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <span className="display text-[26px] leading-none text-ink sm:text-[30px]">{value}</span>
-        {pill != null && <Pill tone={tone}>{pill}</Pill>}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The intro at the top of every page in the sidebar: label, title, one-line summary,
- * the page's key numbers, and a short "How to use" list. Same height on every page.
- */
-export function PageIntro({
-  eyebrow,
-  icon,
-  title,
-  intro,
-  steps,
-  stats,
-}: {
-  eyebrow: string;
-  icon: ReactNode;
-  title: string;
-  intro: ReactNode;
-  steps: ReactNode[];
-  stats?: ReactNode;
-}) {
-  return (
-    <header className="card rise mb-5 lg:min-h-[216px]">
-      <div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-4 p-5 pb-4 sm:p-6 sm:pb-5">
+    <header className="card rise mb-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-4 p-5 sm:p-6">
         <div className="min-w-0 max-w-2xl">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent">
-            <span className="[&>svg]:h-3.5 [&>svg]:w-3.5" aria-hidden="true">{icon}</span>
-            {eyebrow}
-          </div>
-          <h1 className="display mt-3 text-[28px] leading-tight text-ink">{title}</h1>
+          <h1 className="display text-[28px] leading-tight text-ink">{title}</h1>
           <p className="mt-1 text-sm leading-relaxed text-muted">{intro}</p>
+          {action && <div className="mt-4">{action}</div>}
         </div>
         {stats && <div className="grid w-full grid-cols-3 gap-2 sm:w-auto sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none sm:gap-2.5 max-sm:[&:has(>:nth-child(4))]:grid-cols-2">{stats}</div>}
       </div>
-      {/* Phone and tablet: the steps fold away so the page content starts on the first screen. */}
-      <details className="group/how border-t border-line lg:hidden">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink sm:px-6 [&::-webkit-details-marker]:hidden">
-          How to use
-          <ChevronDown size={14} className="text-faint transition-transform group-open/how:rotate-180" aria-hidden="true" />
-        </summary>
-        <div className="px-5 pb-4 sm:px-6">
-          <Steps steps={steps} />
-        </div>
-      </details>
-      <div className="hidden gap-8 border-t border-line px-6 py-4 lg:flex lg:items-start">
-        <div className="w-24 shrink-0 pt-px text-[11px] font-semibold uppercase tracking-[0.06em] text-ink">How to use</div>
-        <Steps steps={steps} />
-      </div>
+      {children && <div className="border-t border-line">{children}</div>}
     </header>
   );
-}
-
-function Steps({ steps }: { steps: ReactNode[] }) {
-  return (
-    <ol className="grid flex-1 gap-x-8 gap-y-2 sm:grid-cols-3">
-      {steps.map((step, i) => (
-        <li key={i} className="flex gap-2.5 text-[13px] leading-snug text-muted">
-          <span className="num mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">{i + 1}</span>
-          <span>{step}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/** Filters and date range under a page intro, always in the same place. */
-export function Toolbar({ children }: { children: ReactNode }) {
-  return <div className="rise mb-4 flex flex-wrap items-center gap-2">{children}</div>;
 }
 
 /** A small number inside a page intro, e.g. "Critical 1". */
@@ -128,19 +61,6 @@ export function IntroStat({
   );
 }
 
-export function PageHeader({ eyebrow, title, sub, right }: { eyebrow?: string; title: string; sub?: ReactNode; right?: ReactNode }) {
-  return (
-    <header className="rise mb-8 flex flex-wrap items-end justify-between gap-5">
-      <div className="min-w-0">
-        {eyebrow && <div className="eyebrow mb-2">{eyebrow}</div>}
-        <h1 className="display text-[28px] leading-tight text-ink">{title}</h1>
-        {sub && <p className="mt-3 max-w-2xl text-sm text-muted">{sub}</p>}
-      </div>
-      {right}
-    </header>
-  );
-}
-
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <section className={cx("card", className)}>{children}</section>;
 }
@@ -168,87 +88,18 @@ export const secondaryButton =
 type Tone = "neutral" | "good" | "warn" | "bad" | "accent";
 const TONE_TEXT: Record<Tone, string> = { neutral: "text-ink", good: "text-good", warn: "text-warn", bad: "text-bad", accent: "accent-text" };
 
-export function Kpi({
-  label,
-  value,
-  suffix,
-  hint,
-  delta,
-  invertDelta,
-  deltaContext,
-  tone = "neutral",
-  icon,
-  spark,
-  help,
-  className,
-}: {
-  label: string;
-  /** One plain sentence on what the number means, shown on hover and read by screen readers. */
-  help?: string;
-  value: ReactNode;
-  suffix?: ReactNode;
-  hint?: ReactNode;
-  delta?: number | null;
-  invertDelta?: boolean;
-  /** What the change compares with, e.g. "the same days last week". */
-  deltaContext?: string;
-  tone?: Tone;
-  icon?: ReactNode;
-  spark?: number[];
-  className?: string;
-}) {
+export function Kpi({ label, value, hint, tone = "neutral", help, className }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; /** One plain sentence on what the number means. */ help?: string; className?: string }) {
   return (
     <div className={cx("card flex flex-col justify-between gap-4 p-4 sm:p-5", className)}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="eyebrow inline-flex items-center gap-1.5">
-          {label}
-          {help && <HelpTip text={help} label={label} />}
-        </span>
-        {icon && <span className="text-faint">{icon}</span>}
-      </div>
-      <div className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <div className={cx("display text-[32px] leading-none sm:text-[36px]", TONE_TEXT[tone])}>
-            {value}
-            {suffix && <span className="ml-1 font-sans text-base text-muted">{suffix}</span>}
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
-            {delta !== undefined && <Delta value={delta} invert={invertDelta} context={deltaContext} />}
-            {hint}
-          </div>
-        </div>
-        {spark && spark.length > 1 && (
-          <span className="hidden shrink-0 sm:block">
-            <Sparkline values={spark} tone={tone === "bad" ? "bad" : "accent"} />
-          </span>
-        )}
+      <span className="eyebrow inline-flex items-center gap-1.5">
+        {label}
+        {help && <HelpTip text={help} label={label} />}
+      </span>
+      <div className="min-w-0">
+        <div className={cx("display text-[32px] leading-none sm:text-[36px]", TONE_TEXT[tone])}>{value}</div>
+        {hint && <div className="mt-2 text-xs text-muted">{hint}</div>}
       </div>
     </div>
-  );
-}
-
-/** A change chip with an arrow, so the direction never depends on colour alone. */
-export function Delta({ value, invert = false, context }: { value: number | null; invert?: boolean; context?: string }) {
-  const vs = context ? ` vs ${context}` : "";
-  if (value == null)
-    return (
-      <span className="rounded-full bg-surface-3 px-1.5 py-0.5 text-[11px] text-muted" title={context ? `Nothing to compare with (${context})` : undefined}>
-        new
-      </span>
-    );
-  const flat = Math.abs(value) < 0.005;
-  const up = value > 0;
-  const good = invert ? !up : up;
-  const cls = flat ? "bg-surface-3 text-muted" : good ? "bg-good-soft text-good" : "bg-bad-soft text-bad";
-  const Icon = flat ? Minus : up ? ArrowUpRight : ArrowDownRight;
-  const n = `${Math.abs(Math.round(value * 100))}%`;
-  const said = flat ? `No change${vs}` : `${up ? "Up" : "Down"} ${n}${vs}`;
-  return (
-    <span className={cx("num inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium", cls)} title={said}>
-      <Icon size={12} aria-hidden="true" />
-      <span aria-hidden="true">{flat ? "0%" : n}</span>
-      <span className="sr-only">{said}</span>
-    </span>
   );
 }
 
@@ -305,46 +156,6 @@ export function Ring({ value, size = 132, stroke = 10, children }: { value: numb
   );
 }
 
-export function Sparkline({
-  values,
-  tone = "accent",
-  width = 96,
-  height = 36,
-  fit = false,
-}: {
-  values: number[];
-  tone?: "accent" | "bad" | "good";
-  width?: number;
-  height?: number;
-  /** Scale to the values' own range instead of 0..max, for small moves such as a TrustScore. */
-  fit?: boolean;
-}) {
-  let lo = fit ? Math.min(...values) : 0;
-  let hi = fit ? Math.max(...values) : Math.max(1, ...values);
-  if (hi - lo < 1e-9) {
-    lo -= 1;
-    hi += 1;
-  }
-  const step = width / Math.max(1, values.length - 1);
-  const pts = values.map((v, i) => [i * step, height - 3 - ((v - lo) / (hi - lo)) * (height - 6)] as const);
-  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const color = { accent: "var(--accent)", bad: "var(--bad)", good: "var(--good)" }[tone];
-  const id = `sp-${tone}`;
-  return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="shrink-0" aria-hidden="true">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" style={{ stopColor: color }} stopOpacity="0.35" />
-          <stop offset="1" style={{ stopColor: color }} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`${line} L${width},${height} L0,${height} Z`} fill={`url(#${id})`} />
-      <path d={line} fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="2.5" fill={color} />
-    </svg>
-  );
-}
-
 export function Pill({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "good" | "warn" | "bad" | "accent" }) {
   const cls = {
     neutral: "bg-surface-3 text-muted",
@@ -354,54 +165,6 @@ export function Pill({ children, tone = "neutral" }: { children: ReactNode; tone
     accent: "bg-accent-soft text-accent",
   }[tone];
   return <span className={cx("inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", cls)}>{children}</span>;
-}
-
-export function Avatar({ name, size = 28 }: { name: string; size?: number }) {
-  const initials = name
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-  return (
-    <span
-      className="inline-flex shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface-3 text-[11px] font-medium text-muted"
-      style={{ width: size, height: size }}
-      aria-hidden="true"
-    >
-      {initials}
-    </span>
-  );
-}
-
-/** Position in a ranking. The top three are highlighted only when they have a result (`scored`). */
-export function Rank({ n, scored = true }: { n: number; scored?: boolean }) {
-  const top = n <= 3 && scored;
-  return (
-    <span
-      className={cx(
-        "num inline-flex h-6 w-6 items-center justify-center rounded-full text-[11px]",
-        top && n === 1 ? "bg-accent-solid text-white" : top ? "border border-accent/50 text-accent" : "text-faint",
-      )}
-    >
-      {n}
-    </span>
-  );
-}
-
-export function ExternalLink({ href, children }: { href: string | null; children: ReactNode }) {
-  if (!href) return <span className="text-faint">—</span>;
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer noopener"
-      className="-my-1.5 inline-flex min-h-8 items-center gap-1 py-1.5 text-muted transition-colors hover:text-accent"
-    >
-      {children}
-      <ExternalIcon size={11} aria-hidden="true" />
-    </a>
-  );
 }
 
 export function Th({ children, right, className }: { children?: ReactNode; right?: boolean; className?: string }) {
@@ -418,10 +181,6 @@ export function Td({ children, right, className }: { children?: ReactNode; right
 
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="px-5 py-8 text-center text-sm text-faint">{children}</p>;
-}
-
-export function pct(n: number | null, digits = 0): string {
-  return n == null ? "—" : `${(n * 100).toFixed(digits)}%`;
 }
 
 /** The app mark: a handset with a call going out, in the current text colour. */

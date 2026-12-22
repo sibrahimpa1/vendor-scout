@@ -4,8 +4,10 @@ import { DEFAULT_SETTINGS } from "../engine";
 import { BUILD_COST, BUILD_HOURS, HOURLY_RATE, PHASES, monthCost } from "../plan";
 import { getSet, QUESTION_SETS } from "../question-sets";
 import type { Turn } from "../types";
-import { findQuote, toAnswers, type Extracted } from "./extract";
-import { allowlist, liveAccess } from "./guard";
+import { findQuote, numberInQuote, toAnswers, type Extracted } from "./extract";
+import { cell } from "../csv";
+import { stateTz } from "../geo";
+import { allowlist, doNotCall, liveAccess } from "./guard";
 import { cleanPlaces, searchPlaces } from "./places";
 import { readPostCall, refuseCall, startOutboundCall, toE164, verifyWebhook } from "./voice";
 
@@ -68,13 +70,28 @@ describe("call guards", () => {
     expect(refuseCall({ ...v, attempts: DEFAULT_SETTINGS.maxAttempts }, TUE_1030_ET, DEFAULT_SETTINGS, [], null)).toBe("max_attempts");
   });
 
-  it("keeps live routes off without a key and closed to a wrong one", () => {
+  it("keeps live routes closed without a key, with a short key and with a wrong one", () => {
     const req = (k?: string) => new Request("https://x.test/api", { headers: k ? { "x-admin-key": k } : {} });
-    expect(liveAccess(req("anything"), {})).toBe("off");
-    expect(liveAccess(req(), { LIVE_ADMIN_KEY: "s3cret" })).toBe("denied");
-    expect(liveAccess(req("wrong"), { LIVE_ADMIN_KEY: "s3cret" })).toBe("denied");
-    expect(liveAccess(req("s3cret"), { LIVE_ADMIN_KEY: "s3cret" })).toBe("ok");
+    const key = "k".repeat(32);
+    expect(liveAccess(req("anything"), {})).toBe(false);
+    expect(liveAccess(req(""), { LIVE_ADMIN_KEY: "" })).toBe(false);
+    expect(liveAccess(req("short"), { LIVE_ADMIN_KEY: "short" })).toBe(false);
+    expect(liveAccess(req(), { LIVE_ADMIN_KEY: key })).toBe(false);
+    expect(liveAccess(req(key + "x"), { LIVE_ADMIN_KEY: key })).toBe(false);
+    expect(liveAccess(req(key), { LIVE_ADMIN_KEY: key })).toBe(true);
+  });
+
+  it("reads the test list and the do-not-call list from the server only", () => {
     expect(allowlist({ LIVE_CALL_ALLOWLIST: " +14785550101, ,(478) 555-0102 " })).toEqual(["+14785550101", "(478) 555-0102"]);
+    expect(refuseCall(v, TUE_1030_ET, DEFAULT_SETTINGS, doNotCall({ LIVE_DO_NOT_CALL: "478-555-0101" }), null)).toBe("do_not_call");
+    expect(doNotCall({})).toEqual([]);
+  });
+
+  it("takes the timezone from the state, never from free text", () => {
+    expect(stateTz("ga")).toBe("America/New_York");
+    expect(stateTz("CA")).toBe("America/Los_Angeles");
+    expect(stateTz("Etc/GMT+12")).toBeNull();
+    expect(stateTz("")).toBeNull();
   });
 });
 
@@ -108,14 +125,20 @@ describe("voice platform", () => {
     expect(verifyWebhook(body + " ", `t=${t},v0=${sig}`, secret, now)).toBe(false);
     expect(verifyWebhook(body, `t=${t},v0=${sig}`, "other", now)).toBe(false);
     expect(verifyWebhook(body, `t=${t},v0=${sig}`, secret, now + 31 * 60_000)).toBe(false);
+    // A timestamp from the future is refused past a few minutes of clock drift.
+    expect(verifyWebhook(body, `t=${t},v0=${sig}`, secret, now - 4 * 60_000)).toBe(true);
+    expect(verifyWebhook(body, `t=${t},v0=${sig}`, secret, now - 6 * 60_000)).toBe(false);
     expect(verifyWebhook(body, null, secret, now)).toBe(false);
     expect(verifyWebhook(body, `t=${t},v0=zz`, secret, now)).toBe(false);
+    expect(verifyWebhook(body, `t=${t},v0=${sig}junk`, secret, now)).toBe(false);
+    expect(verifyWebhook(body, `t=${t},v0=${sig}`, "", now)).toBe(false);
   });
 
   it("reads a finished call into the demo's shapes", () => {
     const call = readPostCall({
       type: "post_call_transcription",
       data: {
+        agent_id: "agent_1",
         conversation_id: "conv_1",
         status: "done",
         transcript: [
@@ -127,7 +150,7 @@ describe("voice platform", () => {
         conversation_initiation_client_data: { dynamic_variables: { reference: "R-110", attempt: 2 } },
       },
     });
-    expect(call).toMatchObject({ conversationId: "conv_1", seconds: 96, variables: { reference: "R-110", attempt: "2" } });
+    expect(call).toMatchObject({ conversationId: "conv_1", agentId: "agent_1", seconds: 96, variables: { reference: "R-110", attempt: "2" } });
     expect(call!.turns).toEqual([
       { who: "agent", text: "Do you work on heavy trucks?", sec: 4 },
       { who: "vendor", text: "Yes, about half of what we do.", sec: 9 },
@@ -152,6 +175,26 @@ describe("extraction", () => {
     expect(findQuote(turns, "between $464 and $514")).toBe(1);
     expect(findQuote(turns, "HEAVY trucks are about half")).toBe(2);
     expect(findQuote(turns, "about $900")).toBe(-1);
+  });
+
+  it("matches whole words, so a short quote cannot ride on a longer word", () => {
+    const t: Turn[] = [{ who: "vendor", text: "We closed yesterday for the holiday.", sec: 3 }];
+    expect(findQuote(t, "yes")).toBe(-1);
+    expect(findQuote(t, "closed yesterday")).toBe(0);
+    expect(findQuote([{ who: "vendor", text: "Yes.", sec: 1 }], "Yes")).toBe(0);
+  });
+
+  it("looks for the number itself in the quote", () => {
+    expect(numberInQuote(465, "That one runs 465 with the install.")).toBe(true);
+    expect(numberInQuote(1250, "It's $1,250 a unit")).toBe(true);
+    expect(numberInQuote(3, "We're about three working days out")).toBe(true);
+    expect(numberInQuote(46, "That one runs 465")).toBe(false);
+    expect(numberInQuote(199, "Sure, we can do that")).toBe(false);
+  });
+
+  it("does not show a price as certain when the quote does not contain it", () => {
+    const answers = toAnswers({ ...base, answers: [row(money.id, { display: "$199", number: 199, quote: "Yes, heavy trucks are about half of what we do" })] }, set, turns, "c");
+    expect(answers[money.id].confidence).toBe(0.5);
   });
 
   it("marks a hedge for checking and distrusts a quote that is not in the call", () => {
@@ -189,5 +232,20 @@ describe("the proposal's numbers", () => {
     const regular = monthCost(1000);
     expect(regular.total).toBeGreaterThan(pilot.total);
     expect(pilot.total).toBeGreaterThan(0);
+  });
+});
+
+describe("csv cells", () => {
+  it("stops a value from running as a formula, also behind spaces, a tab or a carriage return", () => {
+    for (const bad of ["=1+1", "+1", "-1", "@SUM(A1)", "  =1+1", "\t=1+1", "\r=1+1"]) expect(cell(bad).replace(/^"/, "")[0]).toBe("'");
+    expect(cell("Net 30")).toBe("Net 30");
+    expect(cell(425)).toBe("425");
+  });
+
+  it("quotes commas, quotes and line breaks", () => {
+    expect(cell('Dunn & Sons, "Glass"')).toBe('"Dunn & Sons, ""Glass"""');
+    expect(cell("line one\nline two")).toBe('"line one\nline two"');
+    expect(cell("a\rb")).toBe('"a\rb"');
+    expect(cell(null)).toBe("");
   });
 });

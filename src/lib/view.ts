@@ -80,12 +80,13 @@ export function runStats(s: AppState, run: Run, fieldIds: string[]): RunStats {
   const calls = s.calls.filter((c) => c.runId === run.id);
   const approved = vendors.filter((v) => v.status !== "skipped" && (v.status !== "found" || v.selected));
   const talked = new Set(calls.filter((c) => c.turns.slice(0, c.shown).some((t) => t.who === "vendor")).map((c) => c.vendorId));
+  const rows = vendors.filter(hasResult);
   const minutes = calls.reduce((sum, c) => sum + callSeconds(c, s.clock), 0) / 60;
   return {
     approved: approved.length,
     reached: talked.size,
     answered: vendors.filter((v) => v.status === "completed").length,
-    results: vendors.filter(hasResult).length,
+    results: rows.length,
     waiting: vendors.filter((v) => !isTerminal(v.status) && !STATUS[v.status].live).length,
     live: calls.filter(isLive).length,
     dead: vendors.filter((v) => v.status === "unreachable" || v.status === "wrong_number" || v.status === "declined").length,
@@ -93,8 +94,9 @@ export function runStats(s: AppState, run: Run, fieldIds: string[]): RunStats {
     calls: calls.length,
     minutes,
     cost: minutes * COST_PER_MIN,
-    needsCheck: vendors.filter((v) => needsCheck(v, fieldIds)).length,
-    approvedRows: vendors.filter((v) => v.review === "approved").length,
+    // Counted over the rows of the review table, so the numbers match its filters.
+    needsCheck: rows.filter((v) => needsCheck(v, fieldIds)).length,
+    approvedRows: rows.filter((v) => v.review === "approved").length,
   };
 }
 

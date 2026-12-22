@@ -5,7 +5,8 @@
 // from the database and the timer is replaced by the voice platform's webhooks.
 
 import { useSyncExternalStore } from "react";
-import { STATE_VERSION, advance, closeCallback, createRun, editAnswer, hasWork, launchRun, nextEventAt, recall, setReview, setRunPaused, skipAhead, type NewRun } from "./engine";
+import { advance, closeCallback, createRun, editAnswer, hasWork, launchRun, nextEventAt, onDnc, recall, setReview, setRunPaused, skipAhead, type NewRun } from "./engine";
+import { readSaved } from "./saved";
 import { buildSeed } from "./seed";
 import type { AppState, Settings, Vendor } from "./types";
 
@@ -42,16 +43,13 @@ function saveSoon() {
 }
 
 function load(): AppState {
+  let raw: string | null = null;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as AppState;
-      if (parsed.version === STATE_VERSION && Array.isArray(parsed.runs)) return parsed;
-    }
+    raw = localStorage.getItem(KEY);
   } catch {
-    // Unreadable: start again from the seed.
+    // Storage blocked: the demo runs from the seed for this visit.
   }
-  return buildSeed(Date.now());
+  return readSaved(raw) ?? buildSeed(Date.now());
 }
 
 /** Change the state. Every change goes through here, so it is saved and the pages redraw. */
@@ -68,7 +66,8 @@ function tick() {
   const now = performance.now();
   const real = Math.min(now - lastTick, 1000);
   lastTick = now;
-  if (!state || state.paused || !hasWork(state)) return;
+  // Only the tab in front runs the clock. A tab in the background follows it through storage.
+  if (!state || state.paused || document.hidden || !hasWork(state)) return;
   let ms = real * state.speed;
   const next = nextEventAt(state);
   // Nothing on the line: run fast, and cover a long wait (a retry gap, a night) in a few seconds.
@@ -82,6 +81,23 @@ function start() {
   lastTick = performance.now();
   timer = setInterval(tick, TICK_MS);
   window.addEventListener("pagehide", save);
+  // Leaving the tab: write what is pending now, since its clock stops while it is hidden.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) save();
+  });
+  window.addEventListener("storage", follow);
+  emit();
+}
+
+/**
+ * Another tab saved the demo. Take its state when it is further along, so two tabs show the same
+ * runs and one tab's save never wipes out a run made in the other.
+ */
+function follow(e: StorageEvent) {
+  if (e.key !== KEY || !state) return;
+  const theirs = readSaved(e.newValue);
+  if (!theirs || theirs.seq < state.seq || (theirs.seq === state.seq && theirs.clock <= state.clock)) return;
+  state = theirs;
   emit();
 }
 
@@ -113,7 +129,7 @@ export const actions = {
   toggleVendor(vendorId: string, selected: boolean) {
     act((s) => {
       const v = s.vendors.find((x) => x.id === vendorId);
-      if (v && v.status === "found") v.selected = selected;
+      if (v && v.status === "found" && !(selected && onDnc(s, v.phone))) v.selected = selected;
     });
   },
   launch: (runId: string) => act((s) => launchRun(s, runId)),

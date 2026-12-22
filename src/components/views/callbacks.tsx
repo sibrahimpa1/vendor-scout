@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, Check, History, PhoneIncoming, Undo2, UserRound, Voicemail, X } from "lucide-react";
+import { CalendarClock, Check, History, PhoneIncoming, UserRound, Voicemail, X } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { PageSkeleton } from "@/components/shell";
@@ -30,7 +30,7 @@ function Item({ s, cb, children, actionsRight }: { s: AppState; cb: Callback; ch
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-faint">
         <span>Opened {ago(cb.createdAt, s.clock)}</span>
         <Link href={`/calls/${cb.fromCallId}`} className="text-accent hover:underline">
-          The call it came from
+          Open the call
         </Link>
       </div>
     </li>
@@ -50,21 +50,8 @@ export function Callbacks() {
   return (
     <>
       <PageIntro
-        eyebrow="Callbacks"
-        icon={<Undo2 />}
-        title="Nobody falls through"
-        intro="Most vendors do not answer the first call. The agent books the call they asked for, leaves a voicemail with a reference, picks up when they ring back, and hands a person the ones that want a person."
-        steps={[
-          <>
-            <b className="font-medium text-ink">Booked</b>: the vendor named a time. The agent calls then and asks for the right person.
-          </>,
-          <>
-            <b className="font-medium text-ink">Waiting for their call</b>: the voicemail carries a reference, so a call back lands on the right run.
-          </>,
-          <>
-            <b className="font-medium text-ink">For a person</b>: your team calls these. Mark one done when it is handled.
-          </>,
-        ]}
+        title="Callbacks"
+        intro="Vendors the agent still has to reach, and the ones that asked for a person."
         stats={
           <>
             <IntroStat label="Booked" value={booked.length} />
@@ -116,7 +103,13 @@ export function Callbacks() {
                   <Item key={cb.id} s={s} cb={cb}>
                     <Pill>Reference {v.ref}</Pill>
                     <span className="mt-1.5 block">
-                      {v.nextActionAt ? `If they do not ring back, the agent tries again at ${formatWhen(v.nextActionAt, s.clock, v.tz)}.` : "This was the last attempt. If they ring back the agent still picks up."}
+                      {v.status === "dialing" || v.status === "in_call"
+                        ? "On the line with the agent now."
+                        : v.nextActionAt
+                          ? `If they do not ring back, the agent tries again at ${formatWhen(v.nextActionAt, s.clock, v.tz)}.`
+                          : v.attempts >= s.settings.maxAttempts
+                            ? "Last attempt used. The agent still answers if they ring back."
+                            : "The agent answers if they ring back."}
                     </span>
                   </Item>
                 );
@@ -127,7 +120,7 @@ export function Callbacks() {
           )}
           <p className="flex items-start gap-2 border-t border-line px-5 py-3 text-xs leading-snug text-faint">
             <PhoneIncoming size={13} className="mt-0.5 shrink-0 text-good" aria-hidden="true" />
-            Calls to {s.settings.callbackNumber} are answered by the agent. It matches the caller&apos;s number and the reference to the run and continues with the questions.
+            The agent answers calls to {s.settings.callbackNumber} and finds the run by the caller&apos;s number and the reference.
           </p>
         </Card>
 

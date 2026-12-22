@@ -65,9 +65,11 @@ Copy `.env.example` to `.env.local` and fill in what you have. Settings in the a
 
 Three things stay in place however the keys are set:
 
-1. The live routes are off until `LIVE_ADMIN_KEY` is set, and every request must send it.
+1. The live routes answer 404 until `LIVE_ADMIN_KEY` is set to 32 characters or more, and every request must send it. Leave it unset on a public demo.
 2. Only numbers in `LIVE_CALL_ALLOWLIST` can be dialled. An empty list means nobody is called.
-3. Calling hours, the attempt cap and do-not-call are checked in code on the server before the voice platform is asked to dial.
+3. Calling hours and `LIVE_DO_NOT_CALL` are checked on the server before the voice platform is asked to dial. The timezone comes from the vendor's state, not from the request.
+
+The attempt cap needs a record of earlier calls, so the live route does not enforce it yet. In the demo the engine does. In the build the database does, together with the do-not-call list and a check that each finished call is handled once.
 
 What the live build adds is on the Plan page: a Postgres database, sign-in for the team, the agent's script and voice in ElevenLabs, inbound call routing, and a pilot on a short list of numbers before anything wider.
 

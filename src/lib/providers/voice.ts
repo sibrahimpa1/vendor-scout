@@ -64,20 +64,23 @@ export async function startOutboundCall(
   return { conversationId: data.conversation_id, callSid: data.callSid ?? null };
 }
 
-const TOLERANCE_MS = 30 * 60 * 1000;
+/** A delivery may arrive late, never early: half an hour back, five minutes forward for clock drift. */
+const MAX_AGE_MS = 30 * 60 * 1000;
+const MAX_AHEAD_MS = 5 * 60 * 1000;
 
 /**
  * Checks the `ElevenLabs-Signature` header: `t=<unix seconds>,v0=<hex>`, where the hex is
  * HMAC-SHA256 of `<t>.<raw body>` with the webhook secret. Same scheme as the official SDK's
- * `webhooks.constructEvent`, with a constant-time comparison.
+ * `webhooks.constructEvent`, with a constant-time comparison and a bound on future timestamps.
  */
 export function verifyWebhook(rawBody: string, header: string | null, secret: string, now = Date.now()): boolean {
   if (!header || !secret) return false;
   const parts = header.split(",").map((p) => p.trim());
   const t = parts.find((p) => p.startsWith("t="))?.slice(2);
   const sig = parts.find((p) => p.startsWith("v0="))?.slice(3);
-  if (!t || !sig || !/^\d+$/.test(t)) return false;
-  if (Math.abs(now - Number(t) * 1000) > TOLERANCE_MS) return false;
+  if (!t || !sig || !/^\d{1,12}$/.test(t) || !/^[0-9a-f]{64}$/i.test(sig)) return false;
+  const age = now - Number(t) * 1000;
+  if (age > MAX_AGE_MS || age < -MAX_AHEAD_MS) return false;
   const want = createHmac("sha256", secret).update(`${t}.${rawBody}`).digest();
   const got = Buffer.from(sig, "hex");
   return got.length === want.length && timingSafeEqual(got, want);
@@ -85,6 +88,7 @@ export function verifyWebhook(rawBody: string, header: string | null, secret: st
 
 export interface FinishedCall {
   conversationId: string;
+  agentId: string | null;
   status: string;
   seconds: number;
   startedAt: number | null;
@@ -96,6 +100,7 @@ export interface FinishedCall {
 interface PostCallEvent {
   type?: string;
   data?: {
+    agent_id?: string;
     conversation_id?: string;
     status?: string;
     transcript?: { role?: string; message?: string | null; time_in_call_secs?: number }[];
@@ -112,6 +117,7 @@ export function readPostCall(event: PostCallEvent): FinishedCall | null {
   const vars = d.conversation_initiation_client_data?.dynamic_variables ?? {};
   return {
     conversationId: d.conversation_id,
+    agentId: d.agent_id ?? null,
     status: d.status ?? "unknown",
     seconds: d.metadata?.call_duration_secs ?? 0,
     startedAt: d.metadata?.start_time_unix_secs ? d.metadata.start_time_unix_secs * 1000 : null,

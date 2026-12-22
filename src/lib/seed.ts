@@ -10,7 +10,13 @@ const ET = "America/New_York";
 
 /** 8:35 in the morning, Eastern, on the latest working day that has already started. */
 export function demoStart(now: number): number {
-  return nextWindowOpen(now - 18 * 3600_000, ET, { windowStart: 8 + 35 / 60, windowEnd: 9, weekdaysOnly: true });
+  // Step back a day at a time until the 8:35 found is behind us: early in the morning and at the
+  // weekend the first candidate is still ahead.
+  for (let back = 18; back <= 18 + 24 * 4; back += 24) {
+    const at = nextWindowOpen(now - back * 3600_000, ET, { windowStart: 8 + 35 / 60, windowEnd: 9, weekdaysOnly: true });
+    if (at <= now) return at;
+  }
+  return now;
 }
 
 export function buildSeed(now: number): AppState {

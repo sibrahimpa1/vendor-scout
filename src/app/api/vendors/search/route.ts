@@ -1,6 +1,6 @@
 import { parseLocation } from "@/lib/geo";
 import { isSet } from "@/lib/providers/config";
-import { liveAccess, refuse } from "@/lib/providers/guard";
+import { liveAccess, notFound } from "@/lib/providers/guard";
 import { searchPlaces } from "@/lib/providers/places";
 import { QUESTION_SETS } from "@/lib/question-sets";
 
@@ -8,8 +8,7 @@ export const dynamic = "force-dynamic";
 
 /** Live vendor search. Body: { location: "Macon, GA", questionSet: "<id>" }. */
 export async function POST(request: Request) {
-  const access = liveAccess(request);
-  if (access !== "ok") return refuse(access);
+  if (!liveAccess(request)) return notFound();
   if (!isSet(["GOOGLE_PLACES_API_KEY"])) return Response.json({ error: "Google Places is not connected." }, { status: 503 });
 
   const body = (await request.json().catch(() => null)) as { location?: unknown; questionSet?: unknown } | null;

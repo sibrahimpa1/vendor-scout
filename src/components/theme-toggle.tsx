@@ -13,6 +13,16 @@ export const themeScript = `(function(){try{var c=localStorage.getItem("${KEY}")
 /** Browser chrome colour per theme: the same as --bg in globals.css. */
 const THEME_COLOR = { dark: "#0b0a13", light: "#f7f3ec" };
 
+/** The saved choice. Storage can be blocked (private mode, a strict setting): then it follows the device. */
+function saved(): Choice {
+  try {
+    const c = localStorage.getItem(KEY);
+    return c === "light" || c === "dark" ? c : "system";
+  } catch {
+    return "system";
+  }
+}
+
 function apply(choice: Choice) {
   const dark = choice === "dark" || (choice === "system" && !matchMedia("(prefers-color-scheme: light)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -29,7 +39,7 @@ const OPTIONS: { value: Choice; label: string; icon: typeof Sun }[] = [
 function subscribe(cb: () => void) {
   const mq = matchMedia("(prefers-color-scheme: light)");
   const onSystem = () => {
-    if ((localStorage.getItem(KEY) || "system") === "system") apply("system");
+    if (saved() === "system") apply("system");
     cb();
   };
   mq.addEventListener("change", onSystem);
@@ -37,14 +47,14 @@ function subscribe(cb: () => void) {
   // Turn on colour transitions only after the first paint, and match the browser chrome to the theme.
   requestAnimationFrame(() => {
     document.documentElement.classList.add("theme-ready");
-    apply((localStorage.getItem(KEY) as Choice | null) || "system");
+    apply(saved());
   });
   return () => {
     mq.removeEventListener("change", onSystem);
     window.removeEventListener("themechange", cb);
   };
 }
-const snapshot = () => `${localStorage.getItem(KEY) || "system"}|${document.documentElement.dataset.theme === "light" ? "light" : "dark"}`;
+const snapshot = () => `${saved()}|${document.documentElement.dataset.theme === "light" ? "light" : "dark"}`;
 const serverSnapshot = () => "system|dark";
 
 /** Light / dark / follow the device. Saved in this browser only. */
@@ -53,7 +63,11 @@ export function ThemeToggle({ compact = false, iconsOnly = false }: { compact?: 
   const dark = resolved === "dark";
 
   const pick = (c: Choice) => {
-    localStorage.setItem(KEY, c);
+    try {
+      localStorage.setItem(KEY, c);
+    } catch {
+      // Not saved: the choice still holds for this visit.
+    }
     apply(c);
     window.dispatchEvent(new Event("themechange"));
   };

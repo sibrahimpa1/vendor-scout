@@ -52,20 +52,52 @@ const STATES: Record<string, [string, string]> = {
   WI: ["America/Chicago", "414"], WY: ["America/Denver", "307"], DC: ["America/New_York", "202"],
 };
 
+/** The main timezone of a US state, or null when the code is not a state. */
+export function stateTz(state: string): string | null {
+  return STATES[state.trim().toUpperCase()]?.[0] ?? null;
+}
+
 export const locationLabel = (l: Pick<RunLocation, "city" | "state">) => `${l.city}, ${l.state}`;
 
+/** "winston-salem" to "Winston-Salem", "o'fallon" to "O'Fallon", "mcallen" to "McAllen". */
 function titleCase(s: string) {
   return s
     .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w) => w[0].toUpperCase() + w.slice(1))
-    .join(" ");
+    .replace(/(^|[\s\-'’])([a-z])/g, (_, sep: string, c: string) => sep + c.toUpperCase())
+    .replace(/\bMc([a-z])/g, (_, c: string) => `Mc${c.toUpperCase()}`)
+    .replace(/\s+/g, " ")
+    .trim();
 }
+
+/** Cities that do not keep their state's main timezone. */
+const TZ_EXCEPTIONS: Record<string, string> = {
+  "El Paso, TX": "America/Denver",
+  "Pensacola, FL": "America/Chicago",
+  "Panama City, FL": "America/Chicago",
+  "Destin, FL": "America/Chicago",
+  "Knoxville, TN": "America/New_York",
+  "Chattanooga, TN": "America/New_York",
+  "Johnson City, TN": "America/New_York",
+  "Kingsport, TN": "America/New_York",
+  "Evansville, IN": "America/Chicago",
+  "Gary, IN": "America/Chicago",
+  "Bowling Green, KY": "America/Chicago",
+  "Owensboro, KY": "America/Chicago",
+  "Paducah, KY": "America/Chicago",
+  "Rapid City, SD": "America/Denver",
+  "Scottsbluff, NE": "America/Denver",
+  "Dickinson, ND": "America/Denver",
+  "Coeur D'Alene, ID": "America/Los_Angeles",
+  "Lewiston, ID": "America/Los_Angeles",
+  "Ontario, OR": "America/Boise",
+};
 
 /** "macon, ga" or "Tulsa OK" to a location. Null when the state cannot be read. */
 export function parseLocation(input: string): RunLocation | null {
-  const m = input.trim().match(/^(.+?)[,\s]+([A-Za-z]{2})$/);
+  const m = input
+    .trim()
+    .replace(/[.\s]+$/, "")
+    .match(/^(.+?)[,\s]+([A-Za-z]{2})$/);
   if (!m) return null;
   const city = titleCase(m[1].replace(/,$/, ""));
   const state = m[2].toUpperCase();
@@ -73,7 +105,7 @@ export function parseLocation(input: string): RunLocation | null {
   const known = METROS.find((x) => x.state === state && x.city.toLowerCase() === city.toLowerCase());
   if (known) return known;
   const [tz, areaCode] = STATES[state];
-  return { city, state, tz, areaCode };
+  return { city, state, tz: TZ_EXCEPTIONS[`${city}, ${state}`] ?? tz, areaCode };
 }
 
 /** Short timezone name for a moment, e.g. "EST". */

@@ -34,34 +34,21 @@ export function Runs() {
   return (
     <>
       <PageIntro
-        eyebrow="Runs"
-        icon={<ClipboardList />}
-        title="Sourcing runs"
-        intro="A run is one search in one place with one set of questions: the vendors found, every call made to them, and the table of answers."
-        steps={[
-          <>
-            <b className="font-medium text-ink">New run</b> searches a location and shows the vendors before anyone is called.
-          </>,
-          <>
-            Open a run to <b className="font-medium text-ink">watch the calls</b>, see who is waiting for a retry, and read any transcript.
-          </>,
-          <>
-            A finished run has a <b className="font-medium text-ink">table to review and export</b> as a spreadsheet.
-          </>,
-        ]}
+        title="Runs"
+        intro="One run is one search in one place: the vendors found, the calls made, and the table of answers."
+        action={
+          <Link href="/runs/new" className={primaryButton}>
+            <Plus size={16} aria-hidden="true" /> New run
+          </Link>
+        }
         stats={
           <>
             <IntroStat label="Runs" value={rows.length} />
             <IntroStat label="Calls made" value={total("calls")} />
-            <IntroStat label="Est. cost" value={cost(total("cost"))} help="Estimated running cost of the calls at about 12 cents a minute on the line. The demo makes no real calls." />
+            <IntroStat label="Est. cost" value={cost(total("cost"))} help="Estimate at about 12 cents a minute on the line. The demo makes no real calls." />
           </>
         }
       />
-      <div className="rise mb-4 flex justify-end">
-        <Link href="/runs/new" className={primaryButton}>
-          <Plus size={16} aria-hidden="true" /> New run
-        </Link>
-      </div>
       <div className="grid grid-cols-1 gap-4">
         {rows.map(({ run, set, st }) => (
           <Link key={run.id} href={`/runs/${run.id}`} className="card rise block p-5 transition-colors hover:border-line-strong">
@@ -133,21 +120,8 @@ export function NewRun() {
   return (
     <>
       <PageIntro
-        eyebrow="New run"
-        icon={<Search />}
-        title="Where, and what to ask"
-        intro="The agent searches the location for matching businesses and shows you the list. Nobody is called until you approve it."
-        steps={[
-          <>
-            Type a <b className="font-medium text-ink">US city and state</b>. The calling hours follow that place&apos;s own timezone.
-          </>,
-          <>
-            Pick a <b className="font-medium text-ink">question set</b>. Its questions become the columns of the review table.
-          </>,
-          <>
-            <b className="font-medium text-ink">Search</b>, then tick who to call on the next screen.
-          </>,
-        ]}
+        title="Search for vendors"
+        intro="Pick a US city and what to ask. Nobody is called until you approve the list on the next screen."
       />
       <form onSubmit={submit} className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         <Card className="rise lg:col-span-3">
@@ -194,7 +168,7 @@ export function NewRun() {
               </div>
             </fieldset>
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-              <p className="text-xs text-faint">Demo search: the vendors are invented. A live build searches Google Places.</p>
+              <p className="text-xs text-faint">Demo: the vendors are invented. The live build searches Google Places.</p>
               <button type="submit" disabled={!location} className={primaryButton}>
                 <Search size={16} aria-hidden="true" /> Search vendors
               </button>
@@ -210,7 +184,7 @@ export function NewRun() {
               {s.settings.discloseAi ? ", an AI assistant" : ""} calling for {s.settings.company.replace(/\.$/, "")}.{s.settings.recordingNotice ? " This call may be recorded." : ""} We have a job coming up:{" "}
               <span className="text-ink">{jobLine(set, location?.city ?? "your area")}</span>. Do you have two minutes for a few questions?&rdquo;
             </p>
-            <div className="eyebrow mb-2 mt-5">Then, one question per column</div>
+            <div className="eyebrow mb-2 mt-5">Then it asks</div>
             <ol className="space-y-2.5">
               {set.fields.map((f, i) => (
                 <li key={f.id} className="flex gap-2.5 text-[13px] leading-snug">

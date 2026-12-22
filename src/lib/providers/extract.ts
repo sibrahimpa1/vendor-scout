@@ -1,6 +1,7 @@
 // Live extraction: Claude reads a finished call and returns one value per question, each with the
-// vendor's own words. The quote is then checked against the transcript in code, so a value
-// whose quote is not really there is never shown as certain.
+// vendor's own words. The quote is then checked against the transcript in code: a value is shown
+// as certain only when the vendor really said the quote and, for a price or a number of days,
+// the number is in it. What a vendor says can only ever change that vendor's own row.
 
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
@@ -34,11 +35,21 @@ The reviewer trusts the table only because every value can be traced to what the
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9$ ]+/g, " ").replace(/\s+/g, " ").trim();
 
-/** The transcript line a quote came from, or -1 when the vendor never said it. */
+/** The transcript line a quote came from, or -1 when the vendor never said it. Whole words only. */
 export function findQuote(turns: Turn[], quote: string): number {
   const q = norm(quote);
-  if (q.length < 3) return -1;
-  return turns.findIndex((t) => t.who === "vendor" && norm(t.text).includes(q));
+  if (q.length < 2) return -1;
+  return turns.findIndex((t) => t.who === "vendor" && ` ${norm(t.text)} `.includes(` ${q} `));
+}
+
+const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+
+/** True when the quote names the number, as digits ("$1,250", "465") or as a small number word ("three"). */
+export function numberInQuote(n: number, quote: string): boolean {
+  const q = quote.toLowerCase().replace(/,(?=\d)/g, "");
+  const whole = Math.round(n);
+  if (new RegExp(`(^|[^0-9.])${whole}(\\.0+)?([^0-9]|$)`).test(q)) return true;
+  return whole === n && n >= 0 && n <= 12 && new RegExp(`\\b${NUMBER_WORDS[n]}\\b`).test(q);
 }
 
 /** Extracted values as table answers. A quote that is not in the transcript drops the confidence. */
@@ -48,11 +59,14 @@ export function toAnswers(x: Extracted, set: QuestionSet, turns: Turn[], callId:
     const field = set.fields.find((f) => f.id === a.field);
     if (!field || !a.found || !a.display.trim()) continue;
     const turn = findQuote(turns, a.quote);
-    const value = field.type === "bool" ? a.yes : field.type === "money" || field.type === "days" ? a.number : a.display;
+    const numeric = field.type === "money" || field.type === "days";
+    // A price or a day count has to be in the vendor's words, not only near them.
+    const backed = !numeric || (a.number != null && numberInQuote(a.number, a.quote));
+    const value = field.type === "bool" ? a.yes : numeric ? a.number : a.display;
     out[field.id] = {
       value: value ?? a.display,
       display: a.display.trim(),
-      confidence: turn < 0 ? 0.3 : a.definite ? 0.95 : 0.55,
+      confidence: turn < 0 ? 0.3 : !backed ? 0.5 : a.definite ? 0.95 : 0.55,
       quote: a.quote,
       callId,
       turn: Math.max(turn, 0),
@@ -61,8 +75,18 @@ export function toAnswers(x: Extracted, set: QuestionSet, turns: Turn[], callId:
   return out;
 }
 
-export async function extractCall(turns: Turn[], set: QuestionSet, client = new Anthropic()): Promise<Extracted> {
-  const transcript = turns.map((t, i) => `${i}. ${t.who === "agent" ? "ASSISTANT" : t.who === "vendor" ? "VENDOR" : "NOTE"}: ${t.text}`).join("\n");
+/** One attempt with a deadline inside the webhook's own time limit, so a slow answer is a clean failure. */
+const defaultClient = () => new Anthropic({ timeout: 45_000, maxRetries: 0 });
+
+/** Enough for a long call. Anything past it is cut so one webhook cannot buy an unbounded prompt. */
+const MAX_TURNS = 300;
+const MAX_TURN_CHARS = 600;
+
+export async function extractCall(turns: Turn[], set: QuestionSet, client = defaultClient()): Promise<Extracted> {
+  const transcript = turns
+    .slice(0, MAX_TURNS)
+    .map((t) => ({ ...t, text: t.text.slice(0, MAX_TURN_CHARS) }))
+    .map((t, i) => `${i}. ${t.who === "agent" ? "ASSISTANT" : t.who === "vendor" ? "VENDOR" : "NOTE"}: ${t.text}`).join("\n");
   const questions = set.fields.map((f) => `- ${f.id} (${f.type}): ${f.question} ${f.help}`).join("\n");
   const message = await client.beta.messages.parse({
     model: MODEL,

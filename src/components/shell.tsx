@@ -228,11 +228,14 @@ export function Shell({ children }: { children: ReactNode }) {
                 <LogoMark size={20} />
               </span>
               <div className="leading-tight">
-                <div className="display text-[17px] text-ink">Vendor Scout</div>
-                <div className="text-[11px] text-faint">Voice agent for sourcing</div>
+                <div className="display whitespace-nowrap text-[17px] text-ink">Vendor Scout</div>
+                <div className="hidden whitespace-nowrap text-[11px] text-faint sm:block">Voice agent for sourcing</div>
               </div>
             </Link>
             <div className="flex items-center gap-1 lg:hidden">
+              <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-medium text-muted" title="The vendors are invented and the calls are simulated. No real number is dialled.">
+                Demo
+              </span>
               {live > 0 && (
                 <span className="flex items-center gap-1.5 px-1 text-[11px] text-muted">
                   <span className="live-dot" />
@@ -252,7 +255,7 @@ export function Shell({ children }: { children: ReactNode }) {
               {s ? <DemoClock s={s} /> : <div className="h-[92px]" />}
               <p className="mt-3 flex items-start gap-2 text-[11px] leading-snug text-faint">
                 <PhoneCall size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
-                Demo: the vendors are invented and the calls are simulated. No real number is dialled.
+                Demo. The vendors are invented and the calls are simulated. No real number is dialled.
               </p>
             </div>
             <div className="mt-3">

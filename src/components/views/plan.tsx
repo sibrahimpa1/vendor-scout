@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarRange, CircleDollarSign, ClipboardCheck, Handshake, Layers, ListChecks, PhoneCall, PhoneIncoming, Rocket, Route, Search, ShieldCheck, TableProperties, UserCheck, Wrench } from "lucide-react";
+import { ArrowRight, CalendarRange, CircleDollarSign, ClipboardCheck, Handshake, Layers, ListChecks, PhoneCall, PhoneIncoming, Rocket, Search, ShieldCheck, TableProperties, UserCheck, Wrench } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Card, CardHeader, IntroStat, PageIntro, Pill, Td, Th, cx, primaryButton } from "@/components/ui";
@@ -25,30 +25,17 @@ export function Plan() {
   return (
     <>
       <PageIntro
-        eyebrow="Plan"
-        icon={<Route />}
-        title="From this demo to live calls in three weeks"
+        title="A working MVP in three weeks"
         intro={
           <>
-            A proposal for {company}: the game plan, what I need from you, the timeline and the cost of a working MVP that calls real vendors. Prepared by {AUTHOR}.
+            For {company}, from {AUTHOR}: the game plan, the tools, what I need from you, the timeline and the cost of an agent that calls real vendors.
           </>
         }
-        steps={[
-          <>
-            <b className="font-medium text-ink">Try the demo first</b>: the screens you click through are the product. The plan below replaces the simulated parts with real ones.
-          </>,
-          <>
-            <b className="font-medium text-ink">Read the phases</b>: each ends with something you can check yourself.
-          </>,
-          <>
-            <b className="font-medium text-ink">Check the costs</b>: one build cost, and a running cost that follows the minutes on the phone.
-          </>,
-        ]}
         stats={
           <>
             <IntroStat label="Timeline" value={`${weeks} weeks`} help="Two days to agree the calls, then three working weeks at 35 to 40 hours a week." />
-            <IntroStat label="Build" value={money(BUILD_COST)} help={`${BUILD_HOURS} hours at $${HOURLY_RATE} an hour. The honest range is ${BUILD_RANGE.low} to ${BUILD_RANGE.high} hours.`} />
-            <IntroStat label="Per call minute" value={cents(PER_MINUTE)} help="Voice, phone line, recording and the model during the call, added up from list prices." />
+            <IntroStat label="Build" value={money(BUILD_COST)} help={`${BUILD_HOURS} hours at $${HOURLY_RATE} an hour. The range is ${BUILD_RANGE.low} to ${BUILD_RANGE.high} hours.`} />
+            <IntroStat label="Per minute" value={cents(PER_MINUTE)} help="Cost of one minute on a call: voice, phone line, recording and the model during the call, added up from list prices." />
           </>
         }
       />
@@ -78,7 +65,7 @@ export function Plan() {
 
       {/* Game plan */}
       <Card className="rise mt-4">
-        <CardHeader title="Game plan" icon={<CalendarRange />} eyebrow={`${BUILD_HOURS} hours in four steps. Each ends with something you can check`} />
+        <CardHeader title="Game plan" icon={<CalendarRange />} eyebrow={`${BUILD_HOURS} hours in four steps`} />
         <div className="px-5 pb-2">
           <div className="flex h-2.5 overflow-hidden rounded-full bg-surface-3" role="img" aria-label={`Hours by phase: ${PHASES.map((p) => `${p.title} ${p.hours}`).join(", ")}`}>
             {PHASES.map((p, i) => (
@@ -232,14 +219,14 @@ export function Plan() {
           </table>
         </div>
         <p className="border-t border-line px-5 py-3 text-xs leading-snug text-faint">
-          Estimates from list prices, with {UNIT.callsPerVendor} calls a vendor and {UNIT.minutesPerCall} minutes a call on average, as in the demo runs. The model cost during the call is my estimate: ElevenLabs passes it through at cost and it depends on the model chosen. The pilot gives the real numbers.
+          Estimates from list prices, at {UNIT.callsPerVendor} calls a vendor and {UNIT.minutesPerCall} minutes a call, as in the demo runs. The model cost during the call is my estimate: ElevenLabs bills it at cost and it depends on the model. The pilot gives the real numbers.
         </p>
       </Card>
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Guardrails */}
         <Card className="rise">
-          <CardHeader title="Guardrails" icon={<ShieldCheck />} eyebrow="Built in from the first call" />
+          <CardHeader title="Guardrails" icon={<ShieldCheck />} />
           <ul>
             {GUARDRAILS.map((g) => (
               <li key={g.title} className="border-t border-line px-5 py-3">
@@ -248,7 +235,7 @@ export function Plan() {
               </li>
             ))}
           </ul>
-          <p className="border-t border-line px-5 py-3 text-xs leading-snug text-faint">This is how the agent is built, not legal advice. Rules for AI calls and for recording differ by state, and calls to mobile numbers are treated more strictly than calls to business lines.</p>
+          <p className="border-t border-line px-5 py-3 text-xs leading-snug text-faint">Confirm these with your counsel. Rules for AI calls and for recording differ by state, and calls to mobile numbers are treated more strictly than calls to business lines.</p>
         </Card>
 
         {/* Demo vs live */}

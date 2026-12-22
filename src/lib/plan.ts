@@ -32,7 +32,7 @@ export const PHASES: Phase[] = [
     when: "Week 1",
     title: "Search and the first real calls",
     hours: 34,
-    goal: "One vendor search and one real phone call, working end to end.",
+    goal: "One vendor search and one real phone call, from the search to the hang-up.",
     items: [
       "Database and sign-in for your team",
       "Vendor search on Google Places: merge duplicates, drop listings without a phone, score the match",
@@ -46,7 +46,7 @@ export const PHASES: Phase[] = [
     when: "Week 2",
     title: "Many vendors, and callbacks",
     hours: 36,
-    goal: "The agent works a whole list by itself and nobody falls through.",
+    goal: "The agent works a whole list by itself, including the vendors that do not pick up.",
     items: [
       "Several calls at once, inside calling hours in the vendor's own timezone",
       "Voicemail detected, a message left with the callback number and a reference",
@@ -75,7 +75,7 @@ export const PHASES: Phase[] = [
 
 export const BUILD_HOURS = PHASES.reduce((n, p) => n + p.hours, 0);
 export const BUILD_COST = BUILD_HOURS * HOURLY_RATE;
-/** The honest range: scope is clear, real phone calls always surprise a little. */
+/** The scope is clear. Real phone calls always surprise a little, so the estimate is a range. */
 export const BUILD_RANGE = { low: 100, high: 125 };
 
 export interface Tool {
@@ -169,7 +169,7 @@ export const DEMO_VS_LIVE: { part: string; demo: string; live: string }[] = [
   { part: "Phone calls", demo: "Scripted conversations played on a fast clock", live: "ElevenLabs agent over a Twilio number. The dial request and the signed webhook are written and tested" },
   { part: "Calling hours, attempts, do-not-call, lines", demo: "Real: the same rules engine, covered by tests", live: "The same code" },
   { part: "Callbacks and voicemail", demo: "Real logic, simulated vendors ringing back", live: "The same logic, real inbound calls" },
-  { part: "Answers in the table", demo: "Taken from the scripted call, with the quote", live: "Claude reads the transcript and returns each value with its quote. A quote that is not in the call is marked for checking" },
+  { part: "Answers in the table", demo: "Taken from the scripted call, with the quote", live: "Claude reads the transcript and returns each value with its quote. A quote that is not in the call, or a price that is not in the quote, is marked for checking" },
   { part: "Review, corrections, CSV export", demo: "Real", live: "The same screens" },
   { part: "Data", demo: "Kept in your browser only", live: "Postgres, with sign-in for your team" },
 ];

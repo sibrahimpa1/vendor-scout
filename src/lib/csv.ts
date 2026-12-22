@@ -3,11 +3,12 @@
 import type { AppState, QuestionSet, Run } from "./types";
 import { STATUS } from "./view";
 
-function cell(v: unknown): string {
+export function cell(v: unknown): string {
   let s = v == null ? "" : String(v);
-  // A cell that starts with =, +, - or @ would run as a formula in a spreadsheet.
-  if (/^[=+\-@]/.test(s)) s = `'${s}`;
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  // A cell that starts with =, +, - or @ would run as a formula in a spreadsheet, also after
+  // leading spaces, a tab or a carriage return.
+  if (/^[\s]*[=+\-@]/.test(s) || /^[\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export function toCsv(s: AppState, run: Run, set: QuestionSet): string {

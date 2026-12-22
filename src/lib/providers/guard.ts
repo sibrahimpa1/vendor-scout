@@ -1,28 +1,33 @@
-// The live routes spend money and dial phones, so they are off unless the server has
-// LIVE_ADMIN_KEY set, and each request must carry the same value in `x-admin-key`.
-// In the MVP this is replaced by user accounts; the checks in voice.ts stay.
+// The live routes spend money and dial phones. They answer 404 unless the server has a long
+// LIVE_ADMIN_KEY and the request carries the same value in `x-admin-key`. "Switched off" and
+// "wrong key" look the same from outside, so the response does not say whether live mode exists.
+// In the MVP this is replaced by user accounts. The checks in voice.ts stay.
 
 import { createHash, timingSafeEqual } from "node:crypto";
 
+type Env = Record<string, string | undefined>;
+
+/** Shorter keys are refused: there is no lockout here, so the key has to be unguessable. */
+export const MIN_KEY_LENGTH = 32;
+
 const digest = (s: string) => createHash("sha256").update(s).digest();
 
-export function liveAccess(request: Request, env: Record<string, string | undefined> = process.env): "off" | "denied" | "ok" {
-  const want = env.LIVE_ADMIN_KEY?.trim();
-  if (!want) return "off";
-  const got = request.headers.get("x-admin-key") ?? "";
-  return timingSafeEqual(digest(got), digest(want)) ? "ok" : "denied";
+export function liveAccess(request: Request, env: Env = process.env): boolean {
+  const want = env.LIVE_ADMIN_KEY?.trim() ?? "";
+  if (want.length < MIN_KEY_LENGTH) return false;
+  return timingSafeEqual(digest(request.headers.get("x-admin-key") ?? ""), digest(want));
 }
 
-export function refuse(access: "off" | "denied"): Response {
-  return access === "off"
-    ? Response.json({ error: "Live mode is not switched on for this deployment." }, { status: 503 })
-    : Response.json({ error: "Not allowed." }, { status: 401 });
-}
+export const notFound = () => Response.json({ error: "Not found." }, { status: 404 });
 
-/** Numbers that may be dialled while the pilot is being tested. Empty means nobody. */
-export function allowlist(env: Record<string, string | undefined> = process.env): string[] {
-  return (env.LIVE_CALL_ALLOWLIST ?? "")
+const list = (v: string | undefined) =>
+  (v ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-}
+
+/** Numbers that may be dialled while the pilot is being tested. Empty means nobody. */
+export const allowlist = (env: Env = process.env) => list(env.LIVE_CALL_ALLOWLIST);
+
+/** Numbers that must never be dialled. The MVP keeps this list in the database. */
+export const doNotCall = (env: Env = process.env) => list(env.LIVE_DO_NOT_CALL).map((phone) => ({ phone }));

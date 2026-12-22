@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity as ActivityIcon, ArrowRight, FastForward, LayoutDashboard, ListChecks, PhoneCall, Plus, Undo2 } from "lucide-react";
+import { Activity as ActivityIcon, ArrowRight, FastForward, ListChecks, PhoneCall, Plus, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { LineCard, StatusBadge } from "@/components/bits";
 import { PageSkeleton } from "@/components/shell";
@@ -10,16 +10,87 @@ import { ago, plural } from "@/lib/fmt";
 import { getSet } from "@/lib/question-sets";
 import { formatWhen } from "@/lib/rules";
 import { actions, useApp } from "@/lib/store";
+import type { AppState, Vendor } from "@/lib/types";
 import { bestPrice, runStats, soonest } from "@/lib/view";
 
 const TONE_DOT = { good: "bg-good", warn: "bg-warn", bad: "bg-bad", neutral: "bg-faint", accent: "bg-accent" } as const;
+
+/** A vendor's price for sorting. No clear number sorts last. */
+const price = (v: Vendor) => (typeof v.answers.price?.value === "number" ? v.answers.price.value : Number.MAX_SAFE_INTEGER);
+
+/** The four steps of the work, each with what is in it right now and a link to where it happens. */
+function Flow({ s }: { s: AppState }) {
+  const stats = (id: string) => {
+    const run = s.runs.find((r) => r.id === id)!;
+    return runStats(s, run, getSet(run.setId).fields.map((f) => f.id));
+  };
+  const draft = s.runs.find((r) => r.status === "draft");
+  const calling = s.runs.find((r) => r.status === "running" || r.status === "paused");
+  const finished = s.runs.filter((r) => r.status === "completed");
+  const review = finished.find((r) => stats(r.id).needsCheck > 0) ?? finished[0];
+  const c = calling ? stats(calling.id) : null;
+  const rv = review ? stats(review.id) : null;
+
+  const steps: { title: string; text: string; href?: string; todo?: boolean; live?: boolean }[] = [
+    { title: "Search", text: "Pick a US city and the questions to ask.", href: "/runs/new" },
+    {
+      title: "Approve the list",
+      text: draft ? `${draft.name}: ${plural(s.vendors.filter((v) => v.runId === draft.id && v.selected).length, "vendor")} ticked.` : "No list is waiting.",
+      href: draft ? `/runs/${draft.id}` : undefined,
+      todo: Boolean(draft),
+    },
+    {
+      title: "Calls",
+      text: calling && c ? (calling.status === "paused" ? `${calling.name} is paused.` : `${c.live} on the line, ${c.waiting} waiting, ${c.done} of ${c.approved} done.`) : "No run is calling.",
+      href: calling ? `/runs/${calling.id}` : undefined,
+      live: calling?.status === "running",
+    },
+    {
+      title: "Review",
+      text: review && rv ? (rv.needsCheck ? `${plural(rv.needsCheck, "row")} to check in ${review.name}.` : `${review.name}: ${rv.approvedRows} of ${rv.results} approved.`) : "No finished run yet.",
+      href: review ? `/runs/${review.id}` : undefined,
+      todo: Boolean(rv?.needsCheck),
+    },
+  ];
+
+  return (
+    <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+      {steps.map((st, i) => {
+        const body = (
+          <>
+            <span className="flex items-center gap-2">
+              <span className={cx("num flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold", st.todo ? "bg-warn-soft text-warn" : "bg-accent-soft text-accent")}>{i + 1}</span>
+              <span className="text-[13px] font-medium text-ink">{st.title}</span>
+              {st.live && <span className="live-dot" aria-hidden="true" />}
+              {st.todo && <Pill tone="warn">Needs you</Pill>}
+              {st.href && <ArrowRight size={13} className="ml-auto shrink-0 text-faint transition-colors group-hover/step:text-accent" aria-hidden="true" />}
+            </span>
+            <span className="mt-1 block text-xs leading-snug text-muted">{st.text}</span>
+          </>
+        );
+        return (
+          <li key={st.title} className="border-b border-line last:border-b-0 sm:[&:nth-child(n+3)]:border-b-0 sm:odd:border-r lg:border-b-0 lg:border-r lg:last:border-r-0">
+            {st.href ? (
+              <Link href={st.href} className="group/step block h-full px-5 py-3.5 transition-colors hover:bg-surface-2/60 sm:px-6">
+                {body}
+              </Link>
+            ) : (
+              <div className="h-full px-5 py-3.5 sm:px-6">{body}</div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export function Overview() {
   const s = useApp();
   if (!s) return <PageSkeleton />;
 
   const live = s.calls.filter(isLive);
-  const active = s.runs.find((r) => r.status === "running" || r.status === "paused") ?? s.runs[0];
+  const waitingList = s.runs.find((r) => r.status === "draft");
+  const active = s.runs.find((r) => r.status === "running" || r.status === "paused") ?? waitingList ?? s.runs[0];
   const reviewRun = s.runs.find((r) => r.status === "completed");
   const openCallbacks = s.callbacks.filter((c) => c.status === "open");
   const allFields = (runId: string) => getSet(s.runs.find((r) => r.id === runId)!.setId).fields.map((f) => f.id);
@@ -36,21 +107,8 @@ export function Overview() {
   return (
     <>
       <PageIntro
-        eyebrow="Overview"
-        icon={<LayoutDashboard />}
-        title="Vendor calls, in one place"
-        intro="The agent finds vendors near a location, phones them with your questions, handles voicemail and callbacks, and fills one table for a person to review."
-        steps={[
-          <>
-            <b className="font-medium text-ink">Start a run</b>: pick a US location and what to ask. The agent searches and shows you who it found.
-          </>,
-          <>
-            <b className="font-medium text-ink">Approve the list</b>. The agent calls several vendors at once and you can watch each call live.
-          </>,
-          <>
-            <b className="font-medium text-ink">Review the table</b>: every answer links to the vendor&apos;s own words. Approve, correct or flag.
-          </>,
-        ]}
+        title="Find vendors, call them, review the answers"
+        intro="The agent searches a US location, phones the vendors with your questions, handles voicemail and callbacks, and fills one table for a person to review."
         stats={
           <>
             <IntroStat label="Reached" value={sum("reached")} help="Vendors where a person picked up and talked, across all runs." />
@@ -59,7 +117,9 @@ export function Overview() {
             <IntroStat label="To check" value={sum("needsCheck")} valueTone={sum("needsCheck") ? "warn" : "neutral"} help="Rows where an answer is missing or the vendor was not definite." />
           </>
         }
-      />
+      >
+        <Flow s={s} />
+      </PageIntro>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
         {active && a && (
@@ -97,7 +157,7 @@ export function Overview() {
             </dl>
             <div className="mt-5 flex flex-wrap gap-2">
               <Link href={`/runs/${active.id}`} className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-[#2b1f86] transition-[filter] hover:brightness-95">
-                Open run <ArrowRight size={15} aria-hidden="true" />
+                {active.status === "draft" ? "Approve the list" : active.status === "completed" ? "Review the table" : "Watch the calls"} <ArrowRight size={15} aria-hidden="true" />
               </Link>
               <Link href="/runs/new" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/30 px-4 text-sm font-medium text-white transition-colors hover:bg-white/10">
                 <Plus size={15} aria-hidden="true" /> New run
@@ -144,7 +204,7 @@ export function Overview() {
               <ul className="border-t border-line">
                 {reviewVendors
                   .filter(hasResult)
-                  .sort((x, y) => Number(x.answers.price?.value ?? 1e9) - Number(y.answers.price?.value ?? 1e9))
+                  .sort((x, y) => price(x) - price(y))
                   .slice(0, 4)
                   .map((v) => (
                     <li key={v.id} className="border-b border-line last:border-b-0">
@@ -159,7 +219,7 @@ export function Overview() {
               </ul>
             </>
           ) : (
-            <Empty>No finished run yet. The table fills in while the agent calls.</Empty>
+            <Empty>No finished run yet.</Empty>
           )}
         </Card>
       </div>
@@ -173,7 +233,7 @@ export function Overview() {
             Live calls
           </h2>
           <span className="text-xs text-faint">
-            {live.length ? `${plural(live.length, "call")} on the line. Open one to read along.` : "Nothing on the line right now."}
+            {live.length ? `${plural(live.length, "call")} on the line` : ""}
           </span>
         </div>
         {live.length > 0 ? (
@@ -186,15 +246,21 @@ export function Overview() {
           <div className="card flex flex-wrap items-center justify-between gap-3 px-5 py-5">
             <p className="text-sm text-muted">
               {next != null
-                ? `The agent is waiting. Next: a retry or callback at ${formatWhen(next, s.clock, "America/New_York")} Eastern.`
+                ? `No call on the line. Next call at ${formatWhen(next, s.clock, "America/New_York")} ET.`
                 : s.runs.some((x) => x.status === "running")
-                  ? "The agent is between calls."
-                  : "No run is calling. Start a new run to see the agent work."}
+                  ? "No call on the line."
+                  : waitingList
+                    ? `No run is calling. ${waitingList.name} is waiting for your approval.`
+                    : "No run is calling."}
             </p>
             {next != null ? (
               <button type="button" onClick={() => actions.skip()} className={secondaryButton}>
                 <FastForward size={13} aria-hidden="true" /> Skip to it
               </button>
+            ) : waitingList ? (
+              <Link href={`/runs/${waitingList.id}`} className={secondaryButton}>
+                Approve the list <ArrowRight size={13} aria-hidden="true" />
+              </Link>
             ) : (
               <Link href="/runs/new" className={secondaryButton}>
                 <Plus size={13} aria-hidden="true" /> New run

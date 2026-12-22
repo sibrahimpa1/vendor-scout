@@ -5,7 +5,7 @@
 
 import { Check, Download, Flag, MessageSquareQuote, PhoneForwarded, X } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckMark, StatusBadge } from "@/components/bits";
 import { Empty, Pill, Segmented, cx, ghostButton, secondaryButton } from "@/components/ui";
 import { hasResult } from "@/lib/engine";
@@ -30,7 +30,8 @@ function Cell({ field, a, missing }: { field: FieldDef; a: Answer | undefined; m
 }
 
 function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  // The byte order mark makes Excel read the file as UTF-8, so "·" and accents come through.
+  const url = URL.createObjectURL(new Blob(["\uFEFF", text], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -43,8 +44,19 @@ function Evidence({ s, vendor, field, onClose }: { s: AppState; vendor: Vendor; 
   const a = vendor.answers[field.id];
   const [draft, setDraft] = useState(a?.display ?? "");
   const call = a ? s.calls.find((c) => c.id === a.callId) : undefined;
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => panel.current?.focus(), []);
   return (
-    <aside className="turn-in fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-line-strong bg-surface-2 p-5 shadow-[0_24px_60px_-12px_rgb(0_0_0/0.55)] sm:inset-x-auto sm:right-6 sm:w-[400px] lg:bottom-6" aria-label="Where this value came from">
+    <aside
+      ref={panel}
+      tabIndex={-1}
+      role="dialog"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
+      className="turn-in fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-line-strong bg-surface-2 p-5 shadow-[0_24px_60px_-12px_rgb(0_0_0/0.55)] sm:inset-x-auto sm:right-6 sm:w-[400px] focus:outline-none lg:bottom-6"
+      aria-label={`${field.label} for ${vendor.name}`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="eyebrow">{field.label}</div>
@@ -57,10 +69,14 @@ function Evidence({ s, vendor, field, onClose }: { s: AppState; vendor: Vendor; 
       <p className="mt-3 text-xs text-faint">The agent asked: &ldquo;{field.question}&rdquo;</p>
       {a ? (
         <>
-          <blockquote className="mt-2 flex gap-2.5 rounded-xl border border-line bg-surface p-3 text-[13px] leading-relaxed text-ink">
-            <MessageSquareQuote size={15} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
-            <span>&ldquo;{a.quote}&rdquo;</span>
-          </blockquote>
+          {a.quote ? (
+            <blockquote className="mt-2 flex gap-2.5 rounded-xl border border-line bg-surface p-3 text-[13px] leading-relaxed text-ink">
+              <MessageSquareQuote size={15} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
+              <span>&ldquo;{a.quote}&rdquo;</span>
+            </blockquote>
+          ) : (
+            <p className="mt-2 text-[13px] text-muted">Typed in by a reviewer. The vendor did not say it on a call.</p>
+          )}
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
             <Pill tone={a.confidence >= 0.7 ? "good" : "warn"}>{a.edited ? "Corrected by a person" : a.confidence >= 0.7 ? "Clear answer" : "Not definite, check it"}</Pill>
             {call && (
@@ -73,19 +89,19 @@ function Evidence({ s, vendor, field, onClose }: { s: AppState; vendor: Vendor; 
       ) : (
         <p className="mt-2 rounded-xl border border-line bg-surface p-3 text-[13px] leading-relaxed text-muted">The vendor did not answer this on the call. {vendor.note}</p>
       )}
+      <label htmlFor="fix" className="eyebrow mt-4 block">
+        Correct this value
+      </label>
       <form
-        className="mt-4 flex gap-2"
+        className="mt-1.5 flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (draft.trim()) actions.editAnswer(vendor.id, field.id, draft.trim());
           onClose();
         }}
       >
-        <label htmlFor="fix" className="sr-only">
-          Corrected value
-        </label>
-        <input id="fix" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type the right value" className="field" />
-        <button type="submit" className={secondaryButton}>
+        <input id="fix" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={a?.display ?? "Value"} maxLength={80} className="field min-w-0 flex-1" />
+        <button type="submit" disabled={!draft.trim() || draft.trim() === a?.display} className={secondaryButton + " shrink-0 whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"}>
           Save
         </button>
       </form>
@@ -97,6 +113,11 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<Sort>("price");
   const [open, setOpen] = useState<{ vendorId: string; field: string } | null>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const close = () => {
+    setOpen(null);
+    trigger.current?.focus();
+  };
 
   const fieldIds = set.fields.map((f) => f.id);
   const vendors = s.vendors.filter((v) => v.runId === run.id && v.status !== "skipped" && v.status !== "found");
@@ -141,8 +162,21 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
         </div>
       </div>
 
+      <p className="px-5 pb-3 text-xs text-faint">Click a value to see the vendor&apos;s words behind it, or to correct it.</p>
+
       {rows.length + rest.length === 0 ? (
-        <Empty>{vendors.length ? "No rows match this filter." : "No answers yet. Rows appear here as calls finish."}</Empty>
+        <Empty>
+          {vendors.length ? (
+            <>
+              No rows match this filter.{" "}
+              <button type="button" onClick={() => setFilter("all")} className="cursor-pointer text-accent hover:underline">
+                Show all rows
+              </button>
+            </>
+          ) : (
+            "No answers yet. Rows appear as calls finish."
+          )}
+        </Empty>
       ) : (
         <div className="overflow-x-auto border-t border-line">
           <table className="w-full min-w-[1180px] border-collapse text-[13px]">
@@ -184,7 +218,11 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
                       <td key={f.id} className="p-0">
                         <button
                           type="button"
-                          onClick={() => setOpen(on ? null : { vendorId: v.id, field: f.id })}
+                          onClick={(e) => {
+                            trigger.current = e.currentTarget;
+                            setOpen(on ? null : { vendorId: v.id, field: f.id });
+                          }}
+                          aria-label={`${f.label}: ${a ? a.display : missing ? "missing" : "no answer"}. Show the vendor's words`}
                           aria-expanded={on}
                           className={cx("block h-full min-h-[52px] w-full cursor-pointer px-3 py-3 text-left leading-snug text-muted transition-colors hover:bg-accent-soft", f.id === "contact" ? "min-w-[220px]" : "min-w-[112px] max-w-[190px]", on && "bg-accent-soft")}
                         >
@@ -246,10 +284,9 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
           </table>
         </div>
       )}
-      <p className="border-t border-line px-5 py-3 text-xs text-faint">Click any value to see the vendor&apos;s words behind it, open the call at that line, or correct it.</p>
     </section>
     {/* Outside the card: the card animates in with a transform, which would trap a fixed panel inside it. */}
-    {openVendor && openField && <Evidence key={`${openVendor.id}-${openField.id}`} s={s} vendor={openVendor} field={openField} onClose={() => setOpen(null)} />}
+    {openVendor && openField && <Evidence key={`${openVendor.id}-${openField.id}`} s={s} vendor={openVendor} field={openField} onClose={close} />}
     </>
   );
 }

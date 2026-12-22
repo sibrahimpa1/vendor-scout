@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, Bot, Clock, PlugZap, RotateCcw, Settings2, ShieldCheck, Trash2 } from "lucide-react";
+import { Ban, Bot, Clock, PlugZap, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { PageSkeleton } from "@/components/shell";
 import { Card, CardHeader, Empty, PageIntro, Pill, ghostButton, secondaryButton } from "@/components/ui";
@@ -58,21 +58,8 @@ export function SettingsView() {
   return (
     <>
       <PageIntro
-        eyebrow="Settings"
-        icon={<Settings2 />}
-        title="Rules the agent cannot break"
-        intro="These are checked in code before every dial, not left to the model: when a vendor may be called, how often, what the agent must say, and who is never called again."
-        steps={[
-          <>
-            <b className="font-medium text-ink">Calling hours</b> are read in the vendor&apos;s own timezone, so a West Coast shop is not called at 5 in the morning.
-          </>,
-          <>
-            <b className="font-medium text-ink">Attempts and lines</b> cap how hard the agent tries and how many calls run at once.
-          </>,
-          <>
-            A vendor who says <b className="font-medium text-ink">do not call</b> goes on a list that blocks every later run.
-          </>,
-        ]}
+        title="Calling rules"
+        intro="Checked in code before every dial: when a vendor may be called, how often, and what the agent must say."
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
@@ -156,7 +143,7 @@ export function SettingsView() {
             </div>
             <p className="flex items-start gap-2 border-t border-line px-5 py-3 text-xs leading-snug text-faint">
               <ShieldCheck size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-              Changes apply to calls that start after the change. Disclosure and recording rules differ by US state: confirm them with counsel before the first live calls.
+              Changes apply to the next call. Disclosure and recording rules differ by US state: confirm them with counsel before live calls.
             </p>
           </Card>
         </div>
@@ -174,7 +161,9 @@ export function SettingsView() {
                         {d.phone} · added {ago(d.at, s.clock)}
                       </div>
                     </div>
-                    <button type="button" onClick={() => actions.removeDnc(d.phone)} className={ghostButton} aria-label={`Remove ${d.name} from the do-not-call list`}>
+                    <button type="button" onClick={() => {
+                        if (window.confirm(`Remove ${d.name} from the do-not-call list? The agent can call this number again.`)) actions.removeDnc(d.phone);
+                      }} className={ghostButton} aria-label={`Remove ${d.name} from the do-not-call list`}>
                       <Trash2 size={13} aria-hidden="true" /> Remove
                     </button>
                   </li>
@@ -186,7 +175,7 @@ export function SettingsView() {
           </Card>
 
           <Card className="rise">
-            <CardHeader title="Connections" icon={<PlugZap />} eyebrow="What a live build plugs into" />
+            <CardHeader title="Connections" icon={<PlugZap />} eyebrow="Services the live build uses" />
             <ul className="border-t border-line">
               {(integrations ?? []).map((i) => (
                 <li key={i.key} className="flex items-center justify-between gap-3 border-b border-line px-5 py-3 last:border-b-0">
@@ -194,18 +183,18 @@ export function SettingsView() {
                     <div className="text-[13px] text-ink">{i.name}</div>
                     <div className="text-xs leading-snug text-muted">{i.role}</div>
                   </div>
-                  <Pill tone={i.connected ? "good" : "neutral"}>{i.connected ? "Key set" : "Demo"}</Pill>
+                  <Pill tone={i.connected ? "good" : "neutral"}>{i.connected ? "Key set" : "Simulated"}</Pill>
                 </li>
               ))}
               {integrations == null && <li className="px-5 py-6 text-center text-sm text-faint">Checking…</li>}
             </ul>
-            <p className="border-t border-line px-5 py-3 text-xs leading-snug text-faint">This demo runs without keys: search and calls are simulated. With keys on the server the same screens run on real searches and real calls.</p>
+            {integrations != null && <p className="border-t border-line px-5 py-3 text-xs leading-snug text-faint">{integrations.some((i) => i.connected) ? "A key is set on the server for the services marked. The screens in this demo still play simulated calls." : "No keys on this server, so search and calls are simulated."}</p>}
           </Card>
 
           <Card className="rise">
             <CardHeader title="Demo data" icon={<RotateCcw />} />
             <div className="px-5 pb-5">
-              <p className="text-[13px] leading-snug text-muted">Everything you see is kept in this browser only. Start again from the first screen: one finished run and one run in progress.</p>
+              <p className="text-[13px] leading-snug text-muted">Kept in this browser only. Starting again restores one finished run and one in progress.</p>
               <button
                 type="button"
                 onClick={() => {
