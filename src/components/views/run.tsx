@@ -1,0 +1,401 @@
+"use client";
+
+import { ArrowLeft, CalendarClock, ListChecks, MapPin, Pause, PhoneCall, PhoneIncoming, PhoneOutgoing, Play, Radar, ShieldCheck, Star, Users } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { Attempts, LineCard, OutcomeBadge, StatusBadge } from "@/components/bits";
+import { PageSkeleton } from "@/components/shell";
+import { Card, CardHeader, Empty, Kpi, Segmented, Td, Th, cx, primaryButton, secondaryButton } from "@/components/ui";
+import { isLive, isTerminal } from "@/lib/engine";
+import { clockLen, cost, plural } from "@/lib/fmt";
+import { locationLabel, tzAbbr } from "@/lib/geo";
+import { getSet } from "@/lib/question-sets";
+import { formatTime, formatWhen, hourLabel, inWindow } from "@/lib/rules";
+import { actions, useApp } from "@/lib/store";
+import type { AppState, Run, Vendor } from "@/lib/types";
+import { COST_PER_MIN, STATUS, callSeconds, runStats } from "@/lib/view";
+import { ResultsTable } from "./results";
+import { RunStatusPill } from "./runs";
+
+const TONE_FILL = { good: "var(--good)", warn: "var(--warn)", bad: "var(--bad)", neutral: "var(--faint)", accent: "var(--accent)" } as const;
+
+/** Vendors by direction and distance around the search centre. Not a street map: a radar. */
+function VendorRadar({ run, vendors }: { run: Run; vendors: Vendor[] }) {
+  const R = 118;
+  const C = 140;
+  return (
+    <div className="px-5 pb-5">
+      <svg viewBox="0 0 280 280" className="mx-auto w-full max-w-[300px]" role="img" aria-label={`${vendors.length} vendors within ${run.radiusMi} miles of ${run.location.city}`}>
+        {[1, 2 / 3, 1 / 3].map((k) => (
+          <circle key={k} cx={C} cy={C} r={R * k} fill="none" stroke="var(--line-strong)" strokeWidth="1" strokeDasharray={k === 1 ? undefined : "3 4"} />
+        ))}
+        <line x1={C} y1={C - R} x2={C} y2={C + R} stroke="var(--line)" />
+        <line x1={C - R} y1={C} x2={C + R} y2={C} stroke="var(--line)" />
+        <text x={C} y={C - R - 6} textAnchor="middle" fontSize="10" fill="var(--faint)">
+          N
+        </text>
+        <text x={C + 4} y={C - R * (2 / 3) - 4} fontSize="9" fill="var(--faint)">
+          {Math.round((run.radiusMi * 2) / 3)} mi
+        </text>
+        <text x={C + 4} y={C - R - 4 + 14} fontSize="9" fill="var(--faint)">
+          {run.radiusMi} mi
+        </text>
+        {vendors.map((v) => {
+          const rad = ((v.bearing - 90) * Math.PI) / 180;
+          const d = (Math.min(v.distanceMi, run.radiusMi) / run.radiusMi) * R;
+          const m = STATUS[v.status];
+          return (
+            <g key={v.id}>
+              <title>{`${v.name}: ${m.label}, ${v.distanceMi} mi`}</title>
+              {m.live && <circle cx={C + Math.cos(rad) * d} cy={C + Math.sin(rad) * d} r="9" fill="var(--accent-soft)" />}
+              <circle cx={C + Math.cos(rad) * d} cy={C + Math.sin(rad) * d} r="5" fill={v.status === "skipped" ? "none" : TONE_FILL[m.tone]} stroke={v.status === "skipped" ? "var(--faint)" : "var(--surface)"} strokeWidth="1.5" />
+            </g>
+          );
+        })}
+        <circle cx={C} cy={C} r="4" fill="var(--ink)" />
+      </svg>
+      <ul className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] text-muted">
+        {(
+          [
+            ["good", "Answered"],
+            ["accent", "On the line or booked"],
+            ["warn", "Waiting or partial"],
+            ["bad", "No result"],
+            ["neutral", "In queue"],
+          ] as const
+        ).map(([tone, label]) => (
+          <li key={tone} className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full" style={{ background: TONE_FILL[tone] }} aria-hidden="true" />
+            {label}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The rules the agent follows on this run, in plain words. */
+function RulesCard({ s, run }: { s: AppState; run: Run }) {
+  const st = s.settings;
+  const open = inWindow(s.clock, run.location.tz, st);
+  const rows: [string, string][] = [
+    ["Calling hours", `${hourLabel(st.windowStart)} to ${hourLabel(st.windowEnd)} ${tzAbbr(run.location.tz, s.clock)}${st.weekdaysOnly ? ", Mon to Fri" : ""}`],
+    ["Lines", `${st.lines} calls at the same time`],
+    ["Attempts", `Up to ${st.maxAttempts} per vendor, ${st.retryGapMin} min apart`],
+    ["Introduces itself", st.discloseAi ? `As ${st.agentName}, an AI assistant for ${st.company.replace(/\.$/, "")}` : `As ${st.agentName} from ${st.company.replace(/\.$/, "")}`],
+    ["Recording", st.recordingNotice ? "Says the call may be recorded" : "No recording notice"],
+    ["Voicemail", st.leaveVoicemail ? `Leaves a message with ${st.callbackNumber} and a reference` : "Hangs up without a message"],
+    ["Do not call", `${plural(s.dnc.length, "number")} on the list, checked before every dial`],
+  ];
+  return (
+    <Card>
+      <CardHeader
+        title="Calling rules"
+        icon={<ShieldCheck />}
+        right={
+          <Link href="/settings" className={secondaryButton}>
+            Change
+          </Link>
+        }
+      />
+      <dl className="px-5 pb-4">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex items-baseline justify-between gap-4 border-t border-line py-2.5 text-[13px] first:border-t-0">
+            <dt className="shrink-0 text-faint">{k}</dt>
+            <dd className="min-w-0 text-right text-ink">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className={cx("border-t border-line px-5 py-3 text-xs", open ? "text-good" : "text-warn")}>
+        {open ? `It is ${formatTime(s.clock, run.location.tz)} in ${run.location.city}: inside calling hours.` : `It is ${formatTime(s.clock, run.location.tz)} in ${run.location.city}: outside calling hours. The agent waits for the window.`}
+      </p>
+    </Card>
+  );
+}
+
+/** Step two of a run: the vendors found, for a person to approve before any call. */
+function Approval({ s, run, vendors }: { s: AppState; run: Run; vendors: Vendor[] }) {
+  const picked = vendors.filter((v) => v.selected);
+  const estMin = picked.length * 2.4;
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <Card className="rise lg:col-span-2">
+        <CardHeader title="Vendors found" icon={<Users />} eyebrow={`${run.searchStats.listings} listings: ${run.searchStats.duplicates} duplicates merged, ${run.searchStats.noPhone} without a phone left out`} />
+        <div className="overflow-x-auto border-t border-line">
+          <table className="w-full min-w-[640px] text-[13px]">
+            <thead>
+              <tr className="border-b border-line">
+                <Th>Call</Th>
+                <Th>Vendor</Th>
+                <Th>Match</Th>
+                <Th right>Rating</Th>
+                <Th right>Distance</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {vendors.map((v) => (
+                <tr key={v.id} className={cx("border-b border-line last:border-b-0", !v.selected && "opacity-60")}>
+                  <Td className="w-12">
+                    <input type="checkbox" checked={v.selected} onChange={(e) => actions.toggleVendor(v.id, e.target.checked)} aria-label={`Call ${v.name}`} className="h-4 w-4 cursor-pointer accent-[var(--accent-solid)]" />
+                  </Td>
+                  <Td>
+                    <div className="font-medium text-ink">{v.name}</div>
+                    <div className="num mt-0.5 text-[11px] text-faint">
+                      {v.phone} · {v.address} · {v.hours}
+                    </div>
+                  </Td>
+                  <Td>
+                    <div className="flex items-center gap-2">
+                      <span className="num w-7 text-ink">{v.match}</span>
+                      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-3">
+                        <span className="block h-full rounded-full bg-accent" style={{ width: `${v.match}%` }} />
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-faint">{v.matchNote}</div>
+                  </Td>
+                  <Td right>
+                    <span className="num inline-flex items-center gap-1 text-muted">
+                      <Star size={11} className="text-warn" aria-hidden="true" />
+                      {v.rating.toFixed(1)}
+                      <span className="text-faint">({v.reviews})</span>
+                    </span>
+                  </Td>
+                  <Td right>
+                    <span className="num text-muted">{v.distanceMi} mi</span>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <div className="space-y-4">
+        <section className="hero-card rise p-5">
+          <div className="text-xs text-[var(--on-hero-muted)]">Ready to call</div>
+          <div className="display mt-1 text-[34px] leading-none">{plural(picked.length, "vendor")}</div>
+          <p className="mt-2 text-[13px] leading-snug text-[var(--on-hero-muted)]">
+            About {Math.round(estMin)} minutes on the line, roughly {cost(estMin * COST_PER_MIN)} in running cost at {Math.round(COST_PER_MIN * 100)} cents a minute.
+          </p>
+          <button type="button" onClick={() => actions.launch(run.id)} disabled={!picked.length} className="mt-4 inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-[#2b1f86] transition-[filter] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60">
+            <PhoneCall size={16} aria-hidden="true" /> Start calling
+          </button>
+        </section>
+        <RulesCard s={s} run={run} />
+      </div>
+    </div>
+  );
+}
+
+function VendorRow({ s, v }: { s: AppState; v: Vendor }) {
+  const next = v.nextActionAt != null && !isTerminal(v.status) ? formatWhen(v.nextActionAt, s.clock, v.tz) : null;
+  return (
+    <li className="border-t border-line first:border-t-0">
+      <Link href={`/vendors/${v.id}`} className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-surface-2/60">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="truncate text-[13px] text-ink">{v.name}</span>
+            <span className="num text-[11px] text-faint">{v.distanceMi} mi</span>
+          </div>
+          {(v.lastOutcome || next) && <div className="mt-0.5 truncate text-xs text-muted">{v.lastOutcome || `Next action at ${next}`}</div>}
+        </div>
+        <Attempts used={v.attempts} max={s.settings.maxAttempts} />
+        <StatusBadge status={v.status} />
+      </Link>
+    </li>
+  );
+}
+
+function Pipeline({ s, run, vendors }: { s: AppState; run: Run; vendors: Vendor[] }) {
+  const live = s.calls.filter((c) => c.runId === run.id && isLive(c));
+  const groups: [string, Vendor[]][] = [
+    ["On the line", vendors.filter((v) => STATUS[v.status].live)],
+    ["Waiting: callbacks, retries, voicemail", vendors.filter((v) => ["voicemail_left", "callback_scheduled", "retry_scheduled", "waiting_window"].includes(v.status))],
+    ["In queue", vendors.filter((v) => v.status === "queued")],
+    ["Done", vendors.filter((v) => isTerminal(v.status) && v.status !== "skipped" && v.status !== "found")],
+    ["Left out before calling", vendors.filter((v) => v.status === "skipped")],
+  ];
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+      <div className="space-y-4 lg:col-span-3">
+        <Card className="rise">
+          <CardHeader title="Vendors" icon={<Users />} eyebrow="Each one moves down as the agent works" />
+          {groups
+            .filter(([, list]) => list.length)
+            .map(([title, list]) => (
+              <div key={title} className="border-t border-line">
+                <div className="eyebrow flex items-center justify-between bg-surface-2/40 px-5 py-2">
+                  <span>{title}</span>
+                  <span className="num">{list.length}</span>
+                </div>
+                <ul>
+                  {list.map((v) => (
+                    <VendorRow key={v.id} s={s} v={v} />
+                  ))}
+                </ul>
+              </div>
+            ))}
+        </Card>
+      </div>
+      <div className="space-y-4 lg:col-span-2">
+        {live.map((c) => (
+          <LineCard key={c.id} s={s} call={c} vendor={vendors.find((v) => v.id === c.vendorId)!} />
+        ))}
+        {live.length === 0 && (
+          <div className="card rise px-5 py-5 text-sm text-muted">
+            {run.status === "completed" ? "Every vendor is done. The table is ready for review." : run.status === "paused" ? "The run is paused. No new call starts until you resume it." : "No call on the line right now. The agent is waiting for a retry, a callback or calling hours."}
+          </div>
+        )}
+        <Card className="rise">
+          <CardHeader title="Around the location" icon={<Radar />} eyebrow={locationLabel(run.location)} />
+          <VendorRadar run={run} vendors={vendors} />
+        </Card>
+        <RulesCard s={s} run={run} />
+      </div>
+    </div>
+  );
+}
+
+function CallLog({ s, run }: { s: AppState; run: Run }) {
+  const calls = s.calls.filter((c) => c.runId === run.id).sort((a, b) => b.startedAt - a.startedAt);
+  if (!calls.length) return <Card><Empty>No calls yet.</Empty></Card>;
+  return (
+    <Card className="rise">
+      <CardHeader title="Every call" icon={<PhoneCall />} eyebrow={`${plural(calls.length, "call")}, newest first`} />
+      <div className="overflow-x-auto border-t border-line">
+        <table className="w-full min-w-[760px] text-[13px]">
+          <thead>
+            <tr className="border-b border-line">
+              <Th>Started</Th>
+              <Th>Vendor</Th>
+              <Th>Direction</Th>
+              <Th right>Length</Th>
+              <Th>Result</Th>
+              <Th>What happened</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {calls.map((c) => {
+              const v = s.vendors.find((x) => x.id === c.vendorId)!;
+              const Icon = c.direction === "inbound" ? PhoneIncoming : PhoneOutgoing;
+              return (
+                <tr key={c.id} className="border-b border-line last:border-b-0">
+                  <Td>
+                    <span className="num text-muted">{formatTime(c.startedAt, v.tz)}</span>
+                  </Td>
+                  <Td>
+                    <Link href={`/calls/${c.id}`} className="font-medium text-ink hover:text-accent">
+                      {v.name}
+                    </Link>
+                  </Td>
+                  <Td>
+                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-muted">
+                      <Icon size={13} className={c.direction === "inbound" ? "text-good" : "text-accent"} aria-hidden="true" />
+                      {c.direction === "inbound" ? "They called back" : `Outgoing, attempt ${c.attempt}`}
+                    </span>
+                  </Td>
+                  <Td right>
+                    <span className="num text-muted">{clockLen(callSeconds(c, s.clock))}</span>
+                  </Td>
+                  <Td>
+                    <OutcomeBadge outcome={c.outcome} live={isLive(c)} />
+                  </Td>
+                  <Td className="max-w-[360px] text-xs leading-snug text-muted">{isLive(c) ? "In progress." : c.summary}</Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+type Tab = "results" | "pipeline" | "calls";
+
+export function RunView({ id }: { id: string }) {
+  const s = useApp();
+  const [picked, setPicked] = useState<Tab | null>(null);
+  if (!s) return <PageSkeleton />;
+  const run = s.runs.find((r) => r.id === id);
+  if (!run)
+    return (
+      <Card>
+        <Empty>
+          This run is not in the demo any more. <Link href="/runs" className="text-accent hover:underline">Back to runs</Link>
+        </Empty>
+      </Card>
+    );
+  const set = getSet(run.setId);
+  const vendors = s.vendors.filter((v) => v.runId === run.id);
+  const st = runStats(s, run, set.fields.map((f) => f.id));
+  const tab: Tab = picked ?? (run.status === "completed" ? "results" : "pipeline");
+
+  return (
+    <>
+      <Link href="/runs" className="rise mb-4 inline-flex min-h-8 items-center gap-1.5 text-xs text-muted hover:text-accent">
+        <ArrowLeft size={13} aria-hidden="true" /> All runs
+      </Link>
+      <header className="rise mb-5 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="display text-[28px] leading-tight text-ink">{run.name}</h1>
+            <RunStatusPill status={run.status} />
+          </div>
+          <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin size={14} aria-hidden="true" />
+              {locationLabel(run.location)}, within {run.radiusMi} mi
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <ListChecks size={14} aria-hidden="true" />
+              {set.name}
+            </span>
+            {run.startedAt && (
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarClock size={14} aria-hidden="true" />
+                Started {formatWhen(run.startedAt, s.clock, run.location.tz)}
+                {run.completedAt ? `, finished ${formatWhen(run.completedAt, s.clock, run.location.tz)}` : ""}
+              </span>
+            )}
+          </p>
+          <p className="mt-2 max-w-3xl text-[13px] text-faint">The job: {run.job}.</p>
+        </div>
+        {(run.status === "running" || run.status === "paused") && (
+          <button type="button" onClick={() => actions.pauseRun(run.id, run.status === "running")} className={run.status === "paused" ? primaryButton : secondaryButton + " !min-h-10 !px-4 !text-sm"}>
+            {run.status === "running" ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
+            {run.status === "running" ? "Pause run" : "Resume run"}
+          </button>
+        )}
+      </header>
+
+      {run.status === "draft" ? (
+        <Approval s={s} run={run} vendors={vendors} />
+      ) : (
+        <>
+          <div className="rise mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+            <Kpi label="Approved" value={st.approved} hint={`${st.done} done`} help="Vendors a person approved for calling." />
+            <Kpi label="Reached" value={st.reached} hint={st.approved ? `${Math.round((st.reached / st.approved) * 100)}% of approved` : ""} help="Vendors where a person picked up and talked." />
+            <Kpi label="With answers" value={st.results} tone="accent" hint={`${st.answered} complete`} help="Vendors with answers to review: complete, partial or not a fit." />
+            <Kpi label="Waiting" value={st.waiting} hint={st.live ? `${st.live} on the line` : "none on the line"} help="Vendors with a retry, a booked callback or a voicemail still open." />
+            <Kpi label="Calls" value={st.calls} hint={`${Math.round(st.minutes)} min, about ${cost(st.cost)}`} help="Calls made on this run, minutes on the line and the estimated running cost. The demo makes no real calls." className="col-span-2 lg:col-span-1" />
+          </div>
+          <div className="rise mb-4">
+            <Segmented
+              label="Run sections"
+              value={tab}
+              onChange={setPicked}
+              options={[
+                { value: "pipeline", label: "Calls in progress", count: st.waiting + st.live },
+                { value: "results", label: "Review table", count: st.results },
+                { value: "calls", label: "Call log", count: st.calls },
+              ]}
+            />
+          </div>
+          {tab === "pipeline" && <Pipeline s={s} run={run} vendors={vendors} />}
+          {tab === "results" && <ResultsTable s={s} run={run} set={set} />}
+          {tab === "calls" && <CallLog s={s} run={run} />}
+        </>
+      )}
+    </>
+  );
+}

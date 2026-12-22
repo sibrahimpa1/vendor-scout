@@ -1,0 +1,203 @@
+// Demo search: makes up vendors for a location. Every name is invented and every phone number
+// is in the 555-01xx range, which is reserved for fiction, so nothing here points at a real business.
+// With a places API key the real search in lib/providers/places.ts takes this step over.
+
+import { between, hashString, mulberry32, pick, shuffle, weighted, type Rng } from "../rng";
+import type { Persona, QuestionSet, Run, Truth, Vendor } from "../types";
+
+const SURNAMES = ["Hollis", "Tate", "Barlow", "Greer", "Whitfield", "Odom", "Pruitt", "Lanier", "Mercer", "Dunn", "Vickers", "Calloway", "Sutton", "Braswell", "Kemp", "Royal"];
+const PREFIXES = ["Tri-County", "Interstate", "Crossroads", "ClearView", "Roadway", "Big Rig", "Fleetline", "Summit", "Patriot", "Precision", "Heartland", "Keystone", "Liberty", "All-Star"];
+const INSTALLER_SUFFIX = ["Truck Glass", "Auto Glass", "Fleet Glass", "Glass & Mirror", "Mobile Glass", "Windshield Repair", "Auto Glass & Calibration"];
+const SUPPLIER_SUFFIX = ["Glass Distributors", "Auto Glass Supply", "Glass Warehouse", "Wholesale Glass", "Parts & Glass"];
+const STREETS = ["Industrial Blvd", "Commerce Dr", "Riverside Dr", "Mill Rd", "Depot St", "Old Highway 41", "Airport Rd", "Warehouse Row", "Frontage Rd", "Trade Center Pkwy", "Foundry St", "Pine Ave"];
+const FIRST = ["Dale", "Tammy", "Marcus", "Rhonda", "Curtis", "Shelby", "Wade", "Latoya", "Earl", "Brenda", "Travis", "Renee", "Hank", "Denise", "Cody", "Marisol"];
+const ROLES = ["owner", "shop manager", "service manager", "fleet accounts"];
+
+/** How vendors behave on the phone, by share of a typical run. */
+const PERSONAS: readonly (readonly [Persona, number])[] = [
+  ["answers", 26],
+  ["gatekeeper", 12],
+  ["ivr", 8],
+  ["voicemail", 14],
+  ["call_back_later", 10],
+  ["no_answer", 8],
+  ["partial", 8],
+  ["not_a_fit", 6],
+  ["declines", 3],
+  ["wrong_number", 2],
+  ["wants_human", 3],
+];
+
+const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+
+function truthFor(setId: string, rng: Rng, contact: string, email: string): Record<string, Truth> {
+  const t: Record<string, Truth> = {};
+  const sure = () => 0.9 + rng() * 0.08;
+  const contactTruth: Truth = { value: `${contact} · ${email}`, display: `${contact} · ${email}`, say: `Send it to ${contact.split(",")[0]}. Email is ${email.replace("@", " at ")}.`, confidence: sure() };
+
+  if (setId === "supplier") {
+    const inStock = rng() < 0.55;
+    const onHand = inStock ? 6 : between(rng, 0, 4);
+    t.stock = inStock
+      ? { value: true, display: "Yes, 6 on hand", say: pick(rng, ["Let me check. Yes, I've got six of those on the shelf.", "Yep, we have those. Six is no problem."]), confidence: sure() }
+      : { value: false, display: onHand ? `No, ${onHand} on hand` : "No, none on hand", say: onHand ? `I'm showing ${onHand} here, not six.` : "No, I'm out of that one right now.", confidence: sure() };
+    const price = between(rng, 19, 33) * 10 + pick(rng, [0, 5, 9]);
+    const hedged = rng() < 0.2;
+    t.price = hedged
+      ? { value: price, display: `About ${money(price)}`, say: `It's around ${price}, give or take. I'd have to confirm with the account pricing.`, confidence: 0.58 }
+      : { value: price, display: money(price), say: `${price} each on a wholesale account.`, confidence: sure() };
+    const lead = inStock ? 0 : between(rng, 1, 5);
+    t.lead = inStock
+      ? { value: 0, display: "In stock", say: "No wait, it's all here.", confidence: sure() }
+      : { value: lead, display: lead === 1 ? "1 working day" : `${lead} working days`, say: lead === 1 ? "I can have the rest here tomorrow from the regional warehouse." : `The rest would be about ${lead} working days from the regional warehouse.`, confidence: sure() };
+    const delivery = pick(rng, [
+      ["Free same-day, metro area", "We run a truck twice a day in the metro area, no charge."],
+      ["Next-day, $25 per stop", "Next day, and it's twenty-five dollars a stop."],
+      ["Pickup only", "No delivery on that, it's will-call at the counter."],
+      ["Free over $500", "Delivery's free on anything over five hundred dollars."],
+    ] as const);
+    t.delivery = { value: delivery[0], display: delivery[0], say: delivery[1], confidence: sure() };
+    const brand = pick(rng, [
+      ["PGW, aftermarket", "That'd be PGW."],
+      ["Fuyao, aftermarket", "Fuyao on that part."],
+      ["Pilkington, OEM equivalent", "Pilkington. It's the OEM-equivalent glass."],
+      ["XYG, aftermarket", "It's XYG, aftermarket."],
+    ] as const);
+    t.brand = { value: brand[0], display: brand[0], say: brand[1], confidence: sure() };
+    const account = pick(rng, [
+      ["Wholesale account, resale certificate", "You'd need a wholesale account. We just need a resale certificate and a credit app."],
+      ["Card at the counter, no account", "No account needed. A card over the phone is fine."],
+      ["Account, 1 day to approve", "Yes, an account. It takes about a day to approve."],
+    ] as const);
+    t.account = { value: account[0], display: account[0], say: account[1], confidence: sure() };
+    t.contact = contactTruth;
+    return t;
+  }
+
+  const commercial = true;
+  t.commercial = { value: commercial, display: "Yes", say: pick(rng, ["Yeah, we do trucks. Freightliner, Kenworth, Pete, all of them.", "Yes, heavy trucks are about half of what we do.", "We do. Class 8, buses, equipment cabs."]), confidence: sure() };
+  const mobile = rng() < 0.75;
+  const radius = pick(rng, [25, 30, 40, 50, 60]);
+  t.mobile = mobile
+    ? { value: true, display: `Yes, within ${radius} mi`, say: `Sure, we'll come out. We cover about ${radius} miles.`, confidence: sure() }
+    : { value: false, display: "No, in shop only", say: "No, on trucks we need them in the bay. Shop only.", confidence: sure() };
+  const price = between(rng, 42, 76) * 10 + pick(rng, [0, 5, 9]);
+  const hedged = rng() < 0.22;
+  t.price = hedged
+    ? { value: price, display: `${money(price - 25)} to ${money(price + 25)}`, say: `Probably somewhere between ${price - 25} and ${price + 25} apiece. Depends on whether it's the heated glass.`, confidence: 0.56 }
+    : { value: price, display: money(price), say: pick(rng, [`${price} each, installed.`, `For six of them I can do ${price} a truck, installed.`, `That one runs ${price} with the install.`]), confidence: sure() };
+  const days = weighted(rng, [[1, 3], [2, 4], [3, 3], [4, 2], [6, 1]] as const);
+  t.availability = { value: days, display: days === 1 ? "Next working day" : `${days} working days`, say: days === 1 ? "I could have a crew out there tomorrow." : `We're about ${days} working days out right now.`, confidence: sure() };
+  const adas = pick(rng, [
+    ["In house", "We do the recalibration ourselves, static and dynamic."],
+    ["Sent out to a partner", "We send calibration out to a shop down the road. Adds a day."],
+    ["Not offered", "We don't do calibration. The dealer would have to do that."],
+  ] as const);
+  t.adas = { value: adas[0], display: adas[0], say: adas[1], confidence: sure() };
+  const warranty = pick(rng, [
+    ["Lifetime on workmanship and leaks", "Lifetime on workmanship and leaks, as long as they own the truck."],
+    ["12 months", "Twelve months on the install."],
+    ["90 days", "Ninety days."],
+  ] as const);
+  t.warranty = { value: warranty[0], display: warranty[0], say: warranty[1], confidence: sure() };
+  const terms = pick(rng, [
+    ["Net 30 after credit app", "We can do net 30 once there's a credit app on file."],
+    ["Card on completion", "Card when the job's done. We don't do terms."],
+    ["Net 15 with PO", "Net 15 with a PO is fine."],
+  ] as const);
+  t.terms = { value: terms[0], display: terms[0], say: terms[1], confidence: sure() };
+  t.contact = contactTruth;
+  return t;
+}
+
+/** Reference left on voicemail: three letters of the city and a number, e.g. MAC-104. */
+function refFor(city: string, n: number) {
+  return `${city.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase()}-${100 + n}`;
+}
+
+export interface SearchResult {
+  vendors: Vendor[];
+  stats: Run["searchStats"];
+}
+
+/**
+ * Vendors for a run. `ids` hands out vendor ids so the caller's counter stays in one place.
+ * The first ten personas are fixed, so every run shows one of each kind of call
+ * (a clean answer, a voicemail with a call back, "try later", a hand-off...); the rest are drawn by weight.
+ */
+export function generateVendors(run: Run, set: QuestionSet, nextId: () => string, count = 14): SearchResult {
+  const rng = mulberry32(hashString(`${run.location.city}|${run.location.state}|${set.id}|${run.radiusMi}`));
+  const suffixes = set.id === "supplier" ? SUPPLIER_SUFFIX : INSTALLER_SUFFIX;
+  const names = new Set<string>();
+  const firstNames = shuffle(rng, FIRST);
+  const numbers = shuffle(rng, Array.from({ length: 100 }, (_, i) => i));
+  const opening: Persona[] = ["answers", "voicemail", "call_back_later", "gatekeeper", "partial", "ivr", "no_answer", "not_a_fit", "wants_human", "declines"];
+
+  const vendors: Vendor[] = [];
+  for (let i = 0; i < count; i++) {
+    let name = "";
+    while (!name || names.has(name)) {
+      const style = rng();
+      const base = style < 0.3 ? run.location.city : style < 0.6 ? pick(rng, SURNAMES) + (rng() < 0.4 ? " & Sons" : "") : pick(rng, PREFIXES);
+      name = `${base} ${pick(rng, suffixes)}`;
+    }
+    names.add(name);
+    const persona = i < opening.length ? opening[i] : weighted(rng, PERSONAS);
+    const first = firstNames[i % firstNames.length];
+    const contactFirst = firstNames[(i + 5) % firstNames.length];
+    const role = pick(rng, ROLES);
+    const slug = name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "");
+    const email = `${contactFirst.toLowerCase()}@${slug}.example`;
+    const contact = `${contactFirst} ${pick(rng, SURNAMES)}, ${role}`;
+    const distance = Math.round((1.5 + rng() * (run.radiusMi - 2)) * 10) / 10;
+    const rating = Math.round((3.6 + rng() * 1.4) * 10) / 10;
+    const reviews = between(rng, 9, 420);
+    // Match: listings that name trucks or fleets score higher than plain "auto glass".
+    const keyword = /Truck|Fleet|Big Rig|Distributors|Wholesale|Supply|Warehouse/.test(name);
+    const match = Math.max(35, Math.min(98, Math.round((keyword ? 78 : 58) + (rating - 4) * 14 - (distance / run.radiusMi) * 12 + rng() * 8)));
+    const truth = truthFor(set.id, rng, contact, email);
+    if (persona === "not_a_fit") {
+      if (set.id === "supplier") truth.stock = { value: false, display: "Does not carry it", say: "We don't carry heavy truck glass at all, only passenger.", confidence: 0.95 };
+      else truth.commercial = { value: false, display: "No, cars only", say: "No, we only do passenger cars and pickups. Nothing with air brakes.", confidence: 0.95 };
+    }
+    vendors.push({
+      id: nextId(),
+      runId: run.id,
+      name,
+      phone: `(${run.location.areaCode}) 555-01${String(numbers[i]).padStart(2, "0")}`,
+      address: `${between(rng, 100, 9800)} ${pick(rng, STREETS)}`,
+      city: run.location.city,
+      state: run.location.state,
+      tz: run.location.tz,
+      distanceMi: distance,
+      bearing: Math.round(rng() * 360),
+      rating,
+      reviews,
+      hours: pick(rng, ["Mon to Fri, 8:00 to 5:00", "Mon to Fri, 7:30 to 5:30", "Mon to Sat, 8:00 to 5:00", "Mon to Fri, 8:00 to 4:30"]),
+      source: "Demo directory",
+      match,
+      matchNote: keyword ? "Listing names trucks, fleets or wholesale" : "General auto glass listing",
+      selected: true,
+      status: "found",
+      attempts: 0,
+      nextActionAt: null,
+      answers: {},
+      review: "pending",
+      note: "",
+      lastOutcome: "",
+      ref: refFor(run.location.city, i + 1),
+      sim: { persona, seed: hashString(name) + i, truth, greeter: first, contact, referral: "", reachable: persona === "no_answer" ? i >= opening.length && rng() < 0.5 : i < opening.length || rng() < 0.5 },
+    });
+  }
+  // A vendor that is not a fit recommends the best-matching one nearby.
+  const best = [...vendors].sort((a, b) => b.match - a.match)[0];
+  for (const v of vendors) v.sim.referral = v.id === best.id ? vendors.find((x) => x.id !== v.id)!.name : best.name;
+  // The two weakest listings start unticked, so the reviewer sees the approval step doing something.
+  // The first ten stay in: they carry one of each kind of call.
+  const weakest = vendors.slice(opening.length).sort((a, b) => a.match - b.match).slice(0, 2);
+  for (const v of weakest) v.selected = false;
+  vendors.sort((a, b) => b.match - a.match);
+  const duplicates = between(rng, 2, 4);
+  const noPhone = between(rng, 1, 2);
+  return { vendors, stats: { listings: count + duplicates + noPhone, duplicates, noPhone } };
+}

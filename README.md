@@ -1,0 +1,76 @@
+# Vendor Scout
+
+A voice agent for sourcing. It finds vendors near a US location, phones several of them with a fixed list of questions, handles voicemail and callbacks, and fills one table for a person to review. Every value in the table links to the vendor's own words.
+
+This repository is a working demo of that product and the plan for building the live version.
+
+## What runs here
+
+The demo runs in the browser with no keys and no account. The vendors are invented, their phone numbers are fictional 555 numbers, and the calls are scripted conversations played on a fast clock. No real number is dialled.
+
+What is real is everything around the calls:
+
+- The rules engine: calling hours in the vendor's own timezone, a cap on attempts, the gap between attempts, the number of lines, and the do-not-call list. It is the same code a live build uses, and it is covered by tests.
+- Callbacks: voicemail with a reference, a booked callback at the time the vendor asked for, a vendor ringing back, and hand-off to a person.
+- Review: the table, the evidence panel with the quote and a link to the line in the transcript, corrections, approve and flag, and CSV export.
+
+The Plan page in the app has the game plan, the tools, the timeline and the costs.
+
+## Run it
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3000. State is kept in the browser's local storage. Settings has a button that starts the demo again.
+
+```bash
+npm test
+```
+
+```bash
+npm run typecheck
+```
+
+## How it is built
+
+Next.js (App Router), React, TypeScript and Tailwind.
+
+| Path | What it holds |
+| --- | --- |
+| `src/lib/engine.ts` | The state machine: runs, vendors, calls, callbacks. Pure functions, no I/O |
+| `src/lib/rules.ts` | Calling hours, attempts, do-not-call. Checked before every dial |
+| `src/lib/sim/` | The invented vendors and scripted calls the demo plays |
+| `src/lib/store.ts` | Browser state and the demo clock |
+| `src/lib/providers/` | Adapters for the live services |
+| `src/app/api/` | Server routes for live search, live calls and the call webhook |
+| `src/components/views/` | The screens |
+
+## Going live
+
+The adapters for the live services are written against each provider's documented API and tested with mocked responses. They have not been run against live accounts yet: that is the first week of the build.
+
+| Step | Service | Code |
+| --- | --- | --- |
+| Find vendors | Google Places API (New), Text Search | `src/lib/providers/places.ts` |
+| Place the call | ElevenLabs Agents over a Twilio number | `src/lib/providers/voice.ts` |
+| Receive the finished call | ElevenLabs post-call webhook, signature checked | `src/app/api/webhooks/voice/route.ts` |
+| Fill the table | Claude API, structured output | `src/lib/providers/extract.ts` |
+
+Copy `.env.example` to `.env.local` and fill in what you have. Settings in the app shows which services have a key on the server. It shows yes or no, never a value.
+
+Three things stay in place however the keys are set:
+
+1. The live routes are off until `LIVE_ADMIN_KEY` is set, and every request must send it.
+2. Only numbers in `LIVE_CALL_ALLOWLIST` can be dialled. An empty list means nobody is called.
+3. Calling hours, the attempt cap and do-not-call are checked in code on the server before the voice platform is asked to dial.
+
+What the live build adds is on the Plan page: a Postgres database, sign-in for the team, the agent's script and voice in ElevenLabs, inbound call routing, and a pilot on a short list of numbers before anything wider.
+
+## Rules for outbound calls
+
+The agent says it is an AI assistant in its first sentence and says the call may be recorded before any question. Disclosure and recording rules differ by US state, so they should be confirmed with counsel before the first live calls.

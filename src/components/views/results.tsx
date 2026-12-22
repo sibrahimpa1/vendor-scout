@@ -1,0 +1,255 @@
+"use client";
+
+// The review table: one row per vendor, one column per question. Every value opens the
+// vendor's own words, and a person approves, corrects or flags the row.
+
+import { Check, Download, Flag, MessageSquareQuote, PhoneForwarded, X } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { CheckMark, StatusBadge } from "@/components/bits";
+import { Empty, Pill, Segmented, cx, ghostButton, secondaryButton } from "@/components/ui";
+import { hasResult } from "@/lib/engine";
+import { toCsv } from "@/lib/csv";
+import { actions } from "@/lib/store";
+import type { Answer, AppState, FieldDef, QuestionSet, Run, Vendor } from "@/lib/types";
+import { bestPrice, needsCheck } from "@/lib/view";
+
+type Filter = "all" | "check" | "approved" | "none";
+type Sort = "price" | "soon" | "match";
+
+function Cell({ field, a, missing }: { field: FieldDef; a: Answer | undefined; missing: boolean }) {
+  if (!a) return <span className={missing ? "text-warn" : "text-faint"}>{missing ? "Missing" : "—"}</span>;
+  return (
+    <>
+      {field.type === "bool" && <span className={cx("mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle", a.value === true ? "bg-good" : "bg-bad")} aria-hidden="true" />}
+      <span className={field.type === "money" ? "num font-medium text-ink" : undefined}>{a.display}</span>
+      <CheckMark confidence={a.confidence} />
+      {a.edited && <span className="ml-1.5 text-[10px] uppercase tracking-wide text-faint">edited</span>}
+    </>
+  );
+}
+
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** The words behind one value, with a field to correct it. */
+function Evidence({ s, vendor, field, onClose }: { s: AppState; vendor: Vendor; field: FieldDef; onClose: () => void }) {
+  const a = vendor.answers[field.id];
+  const [draft, setDraft] = useState(a?.display ?? "");
+  const call = a ? s.calls.find((c) => c.id === a.callId) : undefined;
+  return (
+    <aside className="turn-in fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-line-strong bg-surface-2 p-5 shadow-[0_24px_60px_-12px_rgb(0_0_0/0.55)] sm:inset-x-auto sm:right-6 sm:w-[400px] lg:bottom-6" aria-label="Where this value came from">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="eyebrow">{field.label}</div>
+          <div className="mt-1 truncate text-sm font-medium text-ink">{vendor.name}</div>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close" className="-m-1.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-faint hover:bg-surface-2 hover:text-ink">
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <p className="mt-3 text-xs text-faint">The agent asked: &ldquo;{field.question}&rdquo;</p>
+      {a ? (
+        <>
+          <blockquote className="mt-2 flex gap-2.5 rounded-xl border border-line bg-surface p-3 text-[13px] leading-relaxed text-ink">
+            <MessageSquareQuote size={15} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
+            <span>&ldquo;{a.quote}&rdquo;</span>
+          </blockquote>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+            <Pill tone={a.confidence >= 0.7 ? "good" : "warn"}>{a.edited ? "Corrected by a person" : a.confidence >= 0.7 ? "Clear answer" : "Not definite, check it"}</Pill>
+            {call && (
+              <Link href={`/calls/${call.id}#turn-${a.turn}`} className="text-accent hover:underline">
+                Open the call at this line
+              </Link>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="mt-2 rounded-xl border border-line bg-surface p-3 text-[13px] leading-relaxed text-muted">The vendor did not answer this on the call. {vendor.note}</p>
+      )}
+      <form
+        className="mt-4 flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (draft.trim()) actions.editAnswer(vendor.id, field.id, draft.trim());
+          onClose();
+        }}
+      >
+        <label htmlFor="fix" className="sr-only">
+          Corrected value
+        </label>
+        <input id="fix" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type the right value" className="field" />
+        <button type="submit" className={secondaryButton}>
+          Save
+        </button>
+      </form>
+    </aside>
+  );
+}
+
+export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: QuestionSet }) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState<Sort>("price");
+  const [open, setOpen] = useState<{ vendorId: string; field: string } | null>(null);
+
+  const fieldIds = set.fields.map((f) => f.id);
+  const vendors = s.vendors.filter((v) => v.runId === run.id && v.status !== "skipped" && v.status !== "found");
+  const withResult = vendors.filter(hasResult);
+  const without = vendors.filter((v) => !hasResult(v));
+  const low = bestPrice(vendors);
+  const speed = (v: Vendor) => Number((v.answers.availability ?? v.answers.lead)?.value ?? 1e9);
+  const price = (v: Vendor) => (typeof v.answers.price?.value === "number" ? v.answers.price.value : 1e9);
+  const sorted = [...withResult].sort((a, b) => (sort === "price" ? price(a) - price(b) : sort === "soon" ? speed(a) - speed(b) : b.match - a.match));
+  const rows = filter === "check" ? sorted.filter((v) => needsCheck(v, fieldIds)) : filter === "approved" ? sorted.filter((v) => v.review === "approved") : filter === "none" ? [] : sorted;
+  const rest = filter === "all" || filter === "none" ? without : [];
+  const openVendor = open ? vendors.find((v) => v.id === open.vendorId) : undefined;
+  const openField = open ? set.fields.find((f) => f.id === open.field) : undefined;
+
+  return (
+    <>
+    <section className="card rise">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4 pt-5">
+        <Segmented
+          label="Rows"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: "All", count: vendors.length },
+            { value: "check", label: "To check", count: withResult.filter((v) => needsCheck(v, fieldIds)).length },
+            { value: "approved", label: "Approved", count: withResult.filter((v) => v.review === "approved").length },
+            { value: "none", label: "No answers", count: without.length },
+          ]}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-xs text-muted">
+            Sort
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="field !min-h-9 !w-auto !rounded-lg !text-xs">
+              <option value="price">Lowest price</option>
+              <option value="soon">Soonest</option>
+              <option value="match">Best match</option>
+            </select>
+          </label>
+          <button type="button" onClick={() => download(`${run.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.csv`, toCsv(s, run, set))} className={secondaryButton}>
+            <Download size={13} aria-hidden="true" /> Export CSV
+          </button>
+        </div>
+      </div>
+
+      {rows.length + rest.length === 0 ? (
+        <Empty>{vendors.length ? "No rows match this filter." : "No answers yet. Rows appear here as calls finish."}</Empty>
+      ) : (
+        <div className="overflow-x-auto border-t border-line">
+          <table className="w-full min-w-[1180px] border-collapse text-[13px]">
+            <thead>
+              <tr className="border-b border-line">
+                <th scope="col" className="eyebrow left-0 z-10 bg-surface px-5 py-2.5 text-left font-normal sm:sticky">
+                  Vendor
+                </th>
+                {set.fields.map((f) => (
+                  <th key={f.id} scope="col" className="eyebrow whitespace-nowrap px-3 py-2.5 text-left font-normal" title={f.help}>
+                    {f.label}
+                  </th>
+                ))}
+                <th scope="col" className="eyebrow right-0 z-10 border-l border-line bg-surface px-5 py-2.5 text-right font-normal md:sticky">
+                  Review
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((v) => (
+                <tr key={v.id} className={cx("border-b border-line align-top last:border-b-0", v.review === "approved" && "bg-good-soft/40")}>
+                  <th scope="row" className={cx("left-0 z-10 w-[230px] min-w-[230px] px-5 py-3 text-left font-normal sm:sticky", v.review === "approved" ? "bg-[color-mix(in_oklab,var(--good)_7%,var(--surface))]" : "bg-surface")}>
+                    <Link href={`/vendors/${v.id}`} className="font-medium text-ink hover:text-accent">
+                      {v.name}
+                    </Link>
+                    <div className="num mt-0.5 text-[11px] text-faint">
+                      {v.distanceMi} mi · {v.phone}
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-1">
+                      {low?.id === v.id && <Pill tone="accent">Lowest price</Pill>}
+                      {v.status !== "completed" && <StatusBadge status={v.status} />}
+                    </div>
+                  </th>
+                  {set.fields.map((f) => {
+                    const a = v.answers[f.id];
+                    const missing = !a && v.status === "partial";
+                    const on = open?.vendorId === v.id && open.field === f.id;
+                    return (
+                      <td key={f.id} className="p-0">
+                        <button
+                          type="button"
+                          onClick={() => setOpen(on ? null : { vendorId: v.id, field: f.id })}
+                          aria-expanded={on}
+                          className={cx("block h-full min-h-[52px] w-full cursor-pointer px-3 py-3 text-left leading-snug text-muted transition-colors hover:bg-accent-soft", f.id === "contact" ? "min-w-[220px]" : "min-w-[112px] max-w-[190px]", on && "bg-accent-soft")}
+                        >
+                          <Cell field={f} a={a} missing={missing} />
+                        </button>
+                      </td>
+                    );
+                  })}
+                  <td className={cx("right-0 z-10 border-l border-line px-4 py-3 md:sticky", v.review === "approved" ? "bg-[color-mix(in_oklab,var(--good)_7%,var(--surface))]" : "bg-surface")}>
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => actions.review(v.id, v.review === "approved" ? "pending" : "approved")}
+                        aria-pressed={v.review === "approved"}
+                        className={cx("inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border px-2.5 text-xs transition-colors", v.review === "approved" ? "border-transparent bg-good text-[var(--bg)]" : "border-line-strong text-muted hover:border-good hover:text-good")}
+                      >
+                        <Check size={13} aria-hidden="true" /> {v.review === "approved" ? "Approved" : "Approve"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => actions.review(v.id, v.review === "flagged" ? "pending" : "flagged")}
+                        aria-pressed={v.review === "flagged"}
+                        aria-label={v.review === "flagged" ? "Remove the flag" : "Flag for a second look"}
+                        title={v.review === "flagged" ? "Remove the flag" : "Flag for a second look"}
+                        className={cx("inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border transition-colors", v.review === "flagged" ? "border-transparent bg-warn-soft text-warn" : "border-line-strong text-faint hover:border-warn hover:text-warn")}
+                      >
+                        <Flag size={13} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {rest.map((v) => (
+                <tr key={v.id} className="border-b border-line align-top last:border-b-0">
+                  <th scope="row" className="left-0 z-10 w-[230px] min-w-[230px] bg-surface px-5 py-3 text-left font-normal sm:sticky">
+                    <Link href={`/vendors/${v.id}`} className="text-muted hover:text-accent">
+                      {v.name}
+                    </Link>
+                    <div className="num mt-0.5 text-[11px] text-faint">
+                      {v.distanceMi} mi · {v.phone}
+                    </div>
+                  </th>
+                  <td colSpan={set.fields.length} className="px-3 py-3 text-muted">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge status={v.status} />
+                      <span className="text-xs leading-snug">{v.lastOutcome || "Not called yet."}</span>
+                    </div>
+                  </td>
+                  <td className="right-0 z-10 border-l border-line bg-surface px-4 py-3 text-right md:sticky">
+                    {(v.status === "unreachable" || v.status === "handoff") && (
+                      <button type="button" onClick={() => actions.recall(v.id)} className={ghostButton}>
+                        <PhoneForwarded size={13} aria-hidden="true" /> Call again
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="border-t border-line px-5 py-3 text-xs text-faint">Click any value to see the vendor&apos;s words behind it, open the call at that line, or correct it.</p>
+    </section>
+    {/* Outside the card: the card animates in with a transform, which would trap a fixed panel inside it. */}
+    {openVendor && openField && <Evidence key={`${openVendor.id}-${openField.id}`} s={s} vendor={openVendor} field={openField} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
