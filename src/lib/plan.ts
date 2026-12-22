@@ -87,12 +87,12 @@ export interface Tool {
 
 /** List prices read from each vendor's own pricing page. */
 export const TOOLS: Tool[] = [
-  { name: "ElevenLabs Agents", job: "The voice on the phone: listens, speaks, follows the script, detects voicemail", price: "$0.08 per call minute. Plans from $22 a month with 275 minutes included", note: "Sits behind one adapter, so Vapi or Retell can replace it without touching the rest." },
+  { name: "ElevenLabs Agents", job: "The voice on the phone: listens, speaks, follows the script, detects voicemail", price: "$0.08 per call minute, plus the model used during the call, billed by token: about 2 cents a minute by my estimate. Plans from $22 a month with 275 minutes included", note: "Sits behind one adapter, so Vapi or Retell can replace it without touching the rest." },
   { name: "Twilio", job: "The phone number, outgoing and incoming calls, recordings", price: "$1.15 a month for the number, $0.014 a minute out, $0.0085 a minute in, $0.0075 per voicemail check" },
   { name: "Google Places API", job: "Finds businesses near the location with phone, hours and rating", price: "1,000 searches a month free, then $35 per 1,000", note: "One run is one to three searches." },
-  { name: "Claude API", job: "The agent's reasoning during the call, and turning each transcript into table values with a quote for each", price: "About 2 cents a call minute during the call, and 2 to 3 cents per call for the table values" },
-  { name: "Supabase (Postgres)", job: "Runs, vendors, calls, transcripts, the do-not-call list, user accounts", price: "Free tier covers the pilot. $25 a month after" },
-  { name: "Vercel and GitHub", job: "Hosts the dashboard and the code, in your accounts", price: "About $20 a month" },
+  { name: "Claude API", job: "Turns each transcript into table values, with the vendor's words for each", price: "2 to 3 cents per call" },
+  { name: "Supabase (Postgres)", job: "Runs, vendors, calls, transcripts, the do-not-call list, user accounts", price: "The free plan covers the pilot. Pro is $25 a month, and the free plan pauses a project after a week without use" },
+  { name: "Vercel and GitHub", job: "Hosts the dashboard and the code, in your accounts", price: "$20 a month for one developer seat on Vercel Pro, with $20 of usage included" },
 ];
 
 export const NEEDS: { title: string; detail: string }[] = [
@@ -114,6 +114,8 @@ export const UNIT = {
   extractionPerCall: 0.025,
   numberPerMonth: 1.15,
   hostingPerMonth: 20,
+  /** Supabase Pro. The pilot runs on the free plan. */
+  databasePerMonth: 25,
   /** ElevenLabs plans: monthly price and the minutes it includes. */
   voicePlans: [
     { name: "Creator", price: 22, minutes: 275 },
@@ -142,7 +144,8 @@ export interface MonthCost {
   handHours: number;
 }
 
-export function monthCost(vendors: number): MonthCost {
+/** `paidDatabase`: after the pilot the database moves to the paid plan, which does not pause. */
+export function monthCost(vendors: number, paidDatabase = false): MonthCost {
   const calls = vendors * UNIT.callsPerVendor;
   const minutes = calls * UNIT.minutesPerCall;
   // The cheapest plan once the extra minutes are counted.
@@ -150,8 +153,9 @@ export function monthCost(vendors: number): MonthCost {
   const best = options.reduce((a, b) => (b.cost < a.cost ? b : a));
   const phone = minutes * (UNIT.phoneOutPerMin + UNIT.recordingPerMin) + calls * UNIT.voicemailCheckPerCall + UNIT.numberPerMonth;
   const llm = minutes * UNIT.llmPerMin + calls * UNIT.extractionPerCall;
-  const total = best.cost + phone + llm + UNIT.hostingPerMonth;
-  return { vendors, calls: Math.round(calls), minutes: Math.round(minutes), voice: best.cost, voicePlan: best.name, phone, llm, hosting: UNIT.hostingPerMonth, total, perVendor: total / vendors, handHours: (vendors * 6) / 60 };
+  const hosting = UNIT.hostingPerMonth + (paidDatabase ? UNIT.databasePerMonth : 0);
+  const total = best.cost + phone + llm + hosting;
+  return { vendors, calls: Math.round(calls), minutes: Math.round(minutes), voice: best.cost, voicePlan: best.name, phone, llm, hosting, total, perVendor: total / vendors, handHours: (vendors * 6) / 60 };
 }
 
 export const GUARDRAILS: { title: string; detail: string }[] = [

@@ -18,7 +18,7 @@ const cents = (n: number) => `${(n * 100).toFixed(n * 100 < 1 ? 2 : 1).replace(/
 export function Plan() {
   const company = (process.env.NEXT_PUBLIC_COMPANY_NAME || "your company").replace(/\.$/, "");
   const pilot = monthCost(300);
-  const regular = monthCost(1000);
+  const regular = monthCost(1000, true);
   const weeks = PHASES.length - 1;
   const start = PHASES.reduce<number[]>((acc, p, i) => [...acc, (acc[i - 1] ?? 0) + (PHASES[i - 1]?.hours ?? 0)], []);
 
@@ -169,8 +169,8 @@ export function Plan() {
                 {[
                   [`Voice (${m.voicePlan} plan)`, m.voice],
                   ["Phone line and recording", m.phone],
-                  ["Claude API", m.llm],
-                  ["Hosting", m.hosting],
+                  ["Models, in the call and for the table", m.llm],
+                  ["Hosting and database", m.hosting],
                 ].map(([k, v]) => (
                   <div key={k as string} className="flex justify-between gap-3">
                     <dt>{k}</dt>
@@ -219,7 +219,7 @@ export function Plan() {
           </table>
         </div>
         <p className="border-t border-line px-5 py-3 text-xs leading-snug text-faint">
-          Estimates from list prices, at {UNIT.callsPerVendor} calls a vendor and {UNIT.minutesPerCall} minutes a call, as in the demo runs. The model cost during the call is my estimate: ElevenLabs bills it at cost and it depends on the model. The pilot gives the real numbers.
+          Estimates from list prices, at {UNIT.callsPerVendor} calls a vendor and {UNIT.minutesPerCall} minutes a call, as in the demo runs. The pilot month uses the free database plan, and the regular month the paid one. The model cost during the call is my estimate: ElevenLabs bills it separately, by token, and the rate depends on the model chosen. The pilot gives the real numbers.
         </p>
       </Card>
 

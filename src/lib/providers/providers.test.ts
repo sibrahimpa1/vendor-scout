@@ -229,8 +229,10 @@ describe("the proposal's numbers", () => {
 
   it("cost more for more vendors, and nothing for none", () => {
     const pilot = monthCost(300);
-    const regular = monthCost(1000);
+    const regular = monthCost(1000, true);
     expect(regular.total).toBeGreaterThan(pilot.total);
+    // The paid database is the only difference between a pilot month and a regular one of the same size.
+    expect(monthCost(300, true).total - pilot.total).toBe(25);
     expect(pilot.total).toBeGreaterThan(0);
   });
 });
