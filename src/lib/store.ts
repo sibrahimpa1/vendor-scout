@@ -5,10 +5,10 @@
 // from the database and the timer is replaced by the voice platform's webhooks.
 
 import { useSyncExternalStore } from "react";
-import { advance, closeCallback, createRun, editAnswer, hasWork, launchRun, nextEventAt, onDnc, recall, setReview, setRunPaused, skipAhead, type NewRun } from "./engine";
+import { addToCalls, advance, callHeld, closeCallback, createRun, editAnswer, hasWork, launchRun, nextEventAt, onDnc, recall, setReview, setRunPaused, skipAhead, type NewRun } from "./engine";
 import { readSaved } from "./saved";
 import { buildSeed } from "./seed";
-import type { AppState, Settings, Vendor } from "./types";
+import type { AppState, Priority, Settings, Vendor } from "./types";
 
 const KEY = "vendor-scout-state";
 /** While no call is on the line the clock runs this many times faster, so waits pass in seconds. */
@@ -143,6 +143,13 @@ export const actions = {
     });
   },
   recall: (vendorId: string) => act((s) => recall(s, vendorId)),
+  addToCalls: (vendorId: string) => act((s) => addToCalls(s, vendorId)),
+  callHeld: (runId: string) => act((s) => callHeld(s, runId)),
+  setPriority: (runId: string, priority: Priority) =>
+    act((s) => {
+      const run = s.runs.find((r) => r.id === runId);
+      if (run) run.priority = priority;
+    }),
   closeCallback: (id: string, status: "done" | "cancelled") => act((s) => closeCallback(s, id, status)),
   skip: () => act((s) => void skipAhead(s)),
   setSpeed: (speed: number) => act((s) => void (s.speed = speed)),

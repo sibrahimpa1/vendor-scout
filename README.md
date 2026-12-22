@@ -10,7 +10,10 @@ The demo runs in the browser with no keys and no account. The vendors are invent
 
 What is real is everything around the calls:
 
-- The rules engine: calling hours in the vendor's own timezone, a cap on attempts, the gap between attempts, the number of lines, and the do-not-call list. It is the same code a live build uses, and it is covered by tests.
+- The rules engine: calling hours in the vendor's own timezone and inside each shop's opening hours, a cap on attempts, a wait between attempts that doubles, one voicemail per vendor, the number of lines, and the do-not-call list. It is the same code a live build uses, and it is covered by tests.
+- The job brief: each search carries the quantity, what the vendor has to be able to do, an optional price and timing limit, and when to stop calling. Every answer is checked against it, so each vendor ends as "can do the job", "to settle" or "ruled out", with the answer that decided it.
+- Ranking: vendors that can do the job are ranked by the total for the whole job and by timing, the best three form a shortlist, and a price far under the others is held for a person to check.
+- Memory: a new search in the same place brings each vendor's last answer along, leaves dead ends unticked, and ticks a shop another vendor recommended.
 - Callbacks: voicemail with a reference, a booked callback at the time the vendor asked for, a vendor ringing back, and hand-off to a person.
 - Review: the table, the evidence panel with the quote and a link to the line in the transcript, corrections, approve and flag, and CSV export.
 

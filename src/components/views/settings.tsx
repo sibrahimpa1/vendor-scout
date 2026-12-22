@@ -98,7 +98,7 @@ export function SettingsView() {
                   ))}
                 </select>
               </Row>
-              <Row label="Wait between attempts" help="How long the agent waits before it tries a vendor again." htmlFor="gap">
+              <Row label="Wait between attempts" help="The wait before the second try. Each further wait is twice as long." htmlFor="gap">
                 <select id="gap" value={st.retryGapMin} onChange={(e) => set({ retryGapMin: Number(e.target.value) })} className="field">
                   {[30, 45, 60, 120, 240].map((n) => (
                     <option key={n} value={n}>

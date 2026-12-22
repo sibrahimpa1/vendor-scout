@@ -1,48 +1,8 @@
 @import "tailwindcss";
 
-/* Vendor Scout · calling console (the design system of the Timeless Reputation console).
-   Violet accent in both themes: dark is deep indigo, light is soft cream with a dark indigo sidebar.
-   Text on any coloured or dark surface is always light; dark text only sits on light surfaces. */
-:root,
-[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #0b0a13;
-  --panel: #0f0e19;
-  --surface: #14131f;
-  --surface-2: #1b1a29;
-  --surface-3: #252436;
-  --line: rgb(255 255 255 / 0.07);
-  --line-strong: rgb(255 255 255 / 0.13);
-  --ink: #f4f3fb;
-  --muted: #b6b4c9;
-  --faint: #8a889f;
-  --accent: #a597ff;
-  --accent-bright: #c4baff;
-  --accent-deep: #6e5cf6;
-  --accent-solid: #6a58f0;
-  --accent-soft: rgb(165 151 255 / 0.14);
-  --good: #4fdca0;
-  --good-soft: rgb(79 220 160 / 0.13);
-  --bad: #ff7d8c;
-  --bad-soft: rgb(255 125 140 / 0.13);
-  /* Solid red for small white-text badges (white on it is about 4.9:1). */
-  --bad-solid: #d42a48;
-  --warn: #f7bb62;
-  --warn-soft: rgb(247 187 98 / 0.13);
-  --grid: rgb(255 255 255 / 0.06);
-  --cursor: rgb(255 255 255 / 0.22);
-  --card-sheen: rgb(255 255 255 / 0.03);
-  --card-edge: rgb(255 255 255 / 0.05);
-  --card-shadow: 0 24px 48px -28px rgb(0 0 0 / 0.75);
-  --glow-1: rgb(120 100 255 / 0.12);
-  --glow-2: rgb(230 90 200 / 0.05);
-  --hero-1: #604de8;
-  --hero-2: #4d39d0;
-  --hero-3: #2b1f86;
-  --hero-shadow: rgb(90 70 230 / 0.45);
-}
-
-[data-theme="light"] {
+/* Vendor Scout · calling console (the design system of the Timeless Reputation console, light theme).
+   Soft cream surfaces with a violet accent. Text on a coloured surface is always white. */
+:root {
   color-scheme: light;
   --bg: #f7f3ec;
   --panel: #fffdf9;
@@ -256,34 +216,6 @@ html:has(dialog[open]) {
 .chip-icon > svg {
   height: 0.8125rem;
   width: 0.8125rem;
-}
-
-/* In the light theme the sidebar stays dark (deep indigo), so the menu reads as its own panel. */
-@media (min-width: 1024px) {
-  [data-theme="light"] .sidebar {
-    color-scheme: dark;
-    --panel: #12101f;
-    --surface: #181628;
-    --surface-2: #1f1d32;
-    --surface-3: #29263f;
-    --line: rgb(255 255 255 / 0.08);
-    --line-strong: rgb(255 255 255 / 0.15);
-    --ink: #f4f3fb;
-    --muted: #c0bed3;
-    --faint: #9593ab;
-    --accent: #a597ff;
-    --accent-bright: #c4baff;
-    --accent-solid: #6a58f0;
-    --accent-soft: rgb(165 151 255 / 0.16);
-    --good: #4fdca0;
-    --good-soft: rgb(79 220 160 / 0.15);
-    --bad: #ff7d8c;
-    --bad-soft: rgb(255 125 140 / 0.15);
-    --bad-solid: #d42a48;
-    --warn: #f7bb62;
-    --warn-soft: rgb(247 187 98 / 0.15);
-    border-color: transparent;
-  }
 }
 
 /* A dot that pulses while a call is on the line. */

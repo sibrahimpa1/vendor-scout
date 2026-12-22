@@ -4,8 +4,9 @@ import { METROS, parseLocation } from "./geo";
 import { inWindow, localTime, nextWindowOpen } from "./rules";
 import { readSaved } from "./saved";
 import { buildSeed, demoStart } from "./seed";
+import { getSet } from "./question-sets";
+import { board } from "./scout";
 import type { AppState } from "./types";
-import { bestPrice, soonest } from "./view";
 
 // Tuesday 15 December 2026, 10:02 Eastern (15:02 UTC).
 const TUE_10_ET = Date.UTC(2026, 11, 15, 15, 2);
@@ -283,14 +284,19 @@ describe("edge cases found in review", () => {
   it("never ranks a correction without a number as the lowest price or the soonest start", () => {
     const { s, runId } = started();
     runToEnd(s, runId);
-    const rows = () => s.vendors.filter((v) => v.runId === runId);
-    const cheapest = bestPrice(rows())!;
+    const run = s.runs.find((r) => r.id === runId)!;
+    const ranked = () => board(s.vendors.filter((v) => v.runId === runId), run, getSet(run.setId));
+    const row = (id: string) => ranked().rows.find((r) => r.vendor.id === id)!;
+    expect(ranked().shortlist.length).toBeGreaterThan(1);
+    const cheapest = ranked().shortlist[0].vendor;
     editAnswer(s, cheapest.id, "price", "TBD, call back");
     expect(cheapest.answers.price.value).toBeNull();
-    expect(bestPrice(rows())?.id).not.toBe(cheapest.id);
-    const first = soonest(rows())!;
+    expect(row(cheapest.id).rank).toBeNull();
+    expect(row(cheapest.id).a.verdict).toBe("open");
+    const first = ranked().shortlist[0].vendor;
+    expect(first.id).not.toBe(cheapest.id);
     editAnswer(s, first.id, "availability", "tomorrow");
-    expect(soonest(rows())?.id).not.toBe(first.id);
+    expect(row(first.id).rank).toBeNull();
     // A blank correction and an unknown column change nothing.
     const before = JSON.stringify(first.answers);
     editAnswer(s, first.id, "price", "   ");

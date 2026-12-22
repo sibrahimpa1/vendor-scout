@@ -35,7 +35,7 @@ export const PHASES: Phase[] = [
     goal: "One vendor search and one real phone call, from the search to the hang-up.",
     items: [
       "Database and sign-in for your team",
-      "Vendor search on Google Places: merge duplicates, drop listings without a phone, score the match",
+      "Vendor search on Google Places: merge duplicates, drop listings without a phone, score the match, bring along what earlier searches learned",
       "The approval screen: nobody is called until a person ticks the list",
       "The voice agent with the approved script, calling our own test numbers",
       "Every call stored with its transcript and recording",
@@ -48,11 +48,12 @@ export const PHASES: Phase[] = [
     hours: 36,
     goal: "The agent works a whole list by itself, including the vendors that do not pick up.",
     items: [
-      "Several calls at once, inside calling hours in the vendor's own timezone",
+      "Several calls at once, inside calling hours in the vendor's own timezone and each shop's opening hours",
       "Voicemail detected, a message left with the callback number and a reference",
       "The callback number answered by the agent, and the caller matched to the right run",
       "Callbacks booked for the time the vendor asked, retries with a cap, and hand-off to a person",
       "Each transcript turned into table values, each with the vendor's words and a confidence mark",
+      "Each vendor checked against what the job needs, and the calls stopped once enough of them qualify",
       "Do-not-call list enforced before every dial",
     ],
     done: "A run of 20 test and friendly numbers finishes with a filled table and no manual step.",
@@ -63,7 +64,7 @@ export const PHASES: Phase[] = [
     hours: 30,
     goal: "Real vendors in one market, and your team using the table.",
     items: [
-      "The review table: approve, correct, flag, export to a spreadsheet",
+      "The ranked shortlist and the review table: approve, correct, flag, export to a spreadsheet",
       "Pilot in one market with 25 to 40 real vendors, in two or three batches",
       "Script and question changes from what the real calls show",
       "Alerts for failed calls and a cost view per run",

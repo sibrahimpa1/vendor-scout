@@ -1,7 +1,7 @@
 // Calling rules, written as code so the agent cannot talk its way around them:
 // when a vendor may be called, how often, and who is never called again.
 
-import type { Settings } from "./types";
+import type { Hours, Settings } from "./types";
 
 const partsFmt = new Map<string, Intl.DateTimeFormat>();
 
@@ -18,13 +18,30 @@ export function localTime(at: number, tz: string): { hour: number; weekday: numb
   return { hour: Number(get("hour")) + Number(get("minute")) / 60, weekday };
 }
 
-type Window = Pick<Settings, "windowStart" | "windowEnd" | "weekdaysOnly">;
+export interface Window extends Pick<Settings, "windowStart" | "windowEnd" | "weekdaysOnly"> {
+  /** Set when the window is narrowed to one shop's opening days. */
+  noSaturday?: boolean;
+  noSunday?: boolean;
+}
 
 /** True when a vendor in this timezone may be called at this moment. */
 export function inWindow(at: number, tz: string, s: Window): boolean {
   const { hour, weekday } = localTime(at, tz);
   if (s.weekdaysOnly && (weekday === 0 || weekday === 6)) return false;
+  if ((s.noSaturday && weekday === 6) || (s.noSunday && weekday === 0)) return false;
   return hour >= s.windowStart && hour < s.windowEnd;
+}
+
+/**
+ * The calling hours for one shop: the calling rules, narrowed to the hours the shop is open.
+ * When the two do not overlap at all the rules alone apply, so the vendor is still tried.
+ */
+export function shopWindow(s: Window, h: Hours | null | undefined): Window {
+  if (!h) return s;
+  const windowStart = Math.max(s.windowStart, h.from);
+  const windowEnd = Math.min(s.windowEnd, h.to);
+  if (windowStart >= windowEnd) return s;
+  return { windowStart, windowEnd, weekdaysOnly: s.weekdaysOnly, noSaturday: !h.sat, noSunday: true };
 }
 
 const STEP = 5 * 60_000;
@@ -39,14 +56,15 @@ export function nextWindowOpen(at: number, tz: string, s: Window): number {
 
 /** Why a number may not be dialled right now, or null when it may. */
 export function blockReason(
-  v: { phone: string; attempts: number; tz: string },
+  v: { phone: string; attempts: number; tz: string; open?: Hours | null },
   at: number,
   s: Settings,
   dnc: { phone: string }[],
-): "do_not_call" | "max_attempts" | "outside_window" | null {
+): "do_not_call" | "max_attempts" | "outside_window" | "shop_closed" | null {
   if (dnc.some((d) => d.phone === v.phone)) return "do_not_call";
   if (v.attempts >= s.maxAttempts) return "max_attempts";
   if (!inWindow(at, v.tz, s)) return "outside_window";
+  if (!inWindow(at, v.tz, shopWindow(s, v.open))) return "shop_closed";
   return null;
 }
 

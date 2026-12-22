@@ -2,8 +2,9 @@
 // same order a live call would (disclosure, the job, one question per field, a read-back).
 // The vendor's side comes from the vendor's hidden persona and answers.
 
+import { fill } from "../question-sets";
 import { between, mulberry32, pick } from "../rng";
-import { formatWhen, nextWindowOpen } from "../rules";
+import { formatWhen, nextWindowOpen, shopWindow } from "../rules";
 import type { Call, CallOutcome, QuestionSet, Run, Settings, Turn, Vendor } from "../types";
 
 export interface Script {
@@ -49,7 +50,7 @@ function qa(a: Args, turns: Turn[], opts: { stopAfterNo?: string; unknown?: stri
   for (const f of set.fields) {
     const t = v.sim.truth[f.id];
     if (!t) continue;
-    turns.push(agent(f.question));
+    turns.push(agent(fill(f.question, { qty: a.run.qty })));
     if (opts.unknown === f.id) {
       turns.push(vendor("I can't quote that off the top of my head. I'd need the VIN to look up the exact glass. Email it over and I'll send a number back."));
       turns.push(agent("Understood. Our team will email the VIN today."));
@@ -96,10 +97,10 @@ function fullCall(a: Args, turns: Turn[], unknown?: string): Script {
   return { turns, outcome: "completed", summary: `All ${answered.length} answers collected. ${summaryOf(a, answered)}.`, after: {} };
 }
 
-/** When the vendor asks for a later call: the next quarter hour inside calling hours. */
+/** When the vendor asks for a later call: the next quarter hour inside calling hours and the shop's own hours. */
 function callbackTime(a: Args, inMin: number): number {
   const raw = Math.ceil((a.clock + inMin * 60_000) / QUARTER) * QUARTER;
-  const open = nextWindowOpen(raw, a.vendor.tz, a.settings);
+  const open = nextWindowOpen(raw, a.vendor.tz, shopWindow(a.settings, a.vendor.open));
   // Pushed to the next opening: give the shop half an hour to get in.
   return open === raw ? raw : open + 30 * 60_000;
 }
@@ -153,6 +154,11 @@ export function buildScript(a: Args): Script {
     if (persona === "no_answer" || !s.leaveVoicemail) {
       turns.push(system(persona === "no_answer" ? "No answer after 30 seconds." : "Voicemail reached. No message left (voicemail is off in the calling rules).", 30));
       return { turns, outcome: "no_answer", summary: "No answer.", after: {} };
+    }
+    // One message is enough: a second voicemail on the same job reads as pestering.
+    if (attempt > 1) {
+      turns.push(system("Voicemail again. No second message left: the first one has the reference.", 22));
+      return { turns, outcome: "no_answer", summary: "Voicemail again. No second message left.", after: {} };
     }
     turns.push(system("Rang 5 times. Voicemail greeting detected.", 24));
     turns.push(agent(`Hello, this is ${s.agentName}${s.discloseAi ? ", an AI assistant" : ""} calling for ${co(s)} about a job: ${a.run.job}. We'd like your availability and pricing. Please call us back at ${s.callbackNumber} and mention reference ${v.ref}. Again, ${s.callbackNumber}, reference ${v.ref}. Thank you.`));

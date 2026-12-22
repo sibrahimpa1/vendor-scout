@@ -14,15 +14,34 @@ export interface FieldDef {
   help: string;
 }
 
+/** Something the job needs from a vendor. A run switches each one on or off. */
+export interface Requirement {
+  id: string;
+  label: string;
+  /** Column-width name for the same thing, e.g. "On site". */
+  short: string;
+  /** Always on: without it the vendor cannot do the job at all. */
+  locked?: boolean;
+  defaultOn: boolean;
+}
+
+/** What decides the order of the shortlist. */
+export type Priority = "balanced" | "price" | "speed";
+
 export interface QuestionSet {
   id: string;
   name: string;
   description: string;
+  /** One unit of the job, e.g. "windshield". */
+  unit: string;
+  requirements: Requirement[];
+  /** How many vendors that can do the job are enough. 0: call everyone. */
+  defaultTarget: number;
   /** What kind of business is searched for, e.g. "auto glass installer". */
   vendorType: string;
   /** Search phrase sent to the places provider, before the location. */
   searchQuery: string;
-  /** The job the agent describes on the call. {city} is replaced with the run's city. */
+  /** The job the agent describes on the call. {city}, {qty} and {s} (plural ending) are filled in per run. */
   job: string;
   fields: FieldDef[];
 }
@@ -57,7 +76,8 @@ export type VendorStatus =
   | "declined"
   | "unreachable"
   | "wrong_number"
-  | "handoff"; // the vendor wants a person
+  | "handoff" // the vendor wants a person
+  | "held"; // not called: enough vendors already qualify
 
 export type Persona =
   | "answers"
@@ -97,6 +117,24 @@ export interface VendorSim {
 
 export type ReviewState = "pending" | "approved" | "flagged";
 
+/** When a shop is open, from its listing. Hours are local, 24 h, minutes as a fraction. */
+export interface Hours {
+  from: number;
+  to: number;
+  sat: boolean;
+}
+
+/** What an earlier run found out about the same vendor. */
+export interface Known {
+  runId: string;
+  runName: string;
+  at: number;
+  status: VendorStatus;
+  line: string;
+  /** Left unticked in the new list because of it (wrong number, not a fit for the same job). */
+  skip: boolean;
+}
+
 export interface Vendor {
   id: string;
   runId: string;
@@ -112,6 +150,7 @@ export interface Vendor {
   rating: number;
   reviews: number;
   hours: string;
+  open: Hours;
   /** Where the listing came from. */
   source: string;
   /** 0 to 100: how well the listing matches the search. */
@@ -130,6 +169,9 @@ export interface Vendor {
   lastOutcome: string;
   /** Reference the agent leaves on voicemail so a callback can be matched. */
   ref: string;
+  known: Known | null;
+  /** Other vendors on this run that recommended this one on a call. */
+  referredBy: string[];
   sim: VendorSim;
 }
 
@@ -208,6 +250,19 @@ export interface Run {
   radiusMi: number;
   setId: string;
   job: string;
+  /** How many units the job is for. */
+  qty: number;
+  /** Ids of the requirements switched on for this run. */
+  needs: string[];
+  /** Ceiling per unit, or null for none. */
+  maxPrice: number | null;
+  /** Latest acceptable start or delivery, in working days, or null for none. */
+  maxDays: number | null;
+  /** Stop calling once this many vendors qualify. 0: call everyone. */
+  target: number;
+  priority: Priority;
+  /** When the target was reached and the vendors still waiting were held. Null: not reached. */
+  stoppedAt: number | null;
   createdAt: number;
   status: "draft" | "running" | "paused" | "completed";
   startedAt: number | null;

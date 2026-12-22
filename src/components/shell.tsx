@@ -11,7 +11,6 @@ import { formatDay, formatTime, formatWhen } from "@/lib/rules";
 import { actions, useApp } from "@/lib/store";
 import type { AppState } from "@/lib/types";
 import { callSeconds } from "@/lib/view";
-import { ThemeToggle } from "./theme-toggle";
 import { LogoMark, cx } from "./ui";
 
 const NAV = [
@@ -244,7 +243,6 @@ export function Shell({ children }: { children: ReactNode }) {
                 </span>
               )}
               {s && <DemoClock s={s} compact />}
-              <ThemeToggle compact />
             </div>
           </div>
           <div className="eyebrow mb-2 mt-2 hidden px-6 lg:block">Menu</div>
@@ -257,9 +255,6 @@ export function Shell({ children }: { children: ReactNode }) {
                 <PhoneCall size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
                 Demo. The vendors are invented and the calls are simulated. No real number is dialled.
               </p>
-            </div>
-            <div className="mt-3">
-              <ThemeToggle iconsOnly />
             </div>
           </div>
         </div>

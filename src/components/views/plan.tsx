@@ -10,7 +10,7 @@ const FLOW: { icon: ReactNode; title: string; who: "Agent" | "Person"; text: str
   { icon: <UserCheck />, title: "Approve", who: "Person", text: "A person ticks who to call. Nobody is called before this." },
   { icon: <PhoneCall />, title: "Call", who: "Agent", text: "Several lines at once, inside calling hours, with your questions." },
   { icon: <PhoneIncoming />, title: "Callbacks", who: "Agent", text: "Voicemail, booked callbacks, vendors ringing back, hand-off to a person." },
-  { icon: <TableProperties />, title: "Review", who: "Person", text: "One table. Each value links to the vendor's own words." },
+  { icon: <TableProperties />, title: "Review", who: "Person", text: "A ranked shortlist and one table. Each value links to the vendor's own words." },
 ];
 
 const cents = (n: number) => `${(n * 100).toFixed(n * 100 < 1 ? 2 : 1).replace(/\.0$/, "")}¢`;

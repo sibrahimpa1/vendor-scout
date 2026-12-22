@@ -16,7 +16,7 @@ export function toE164(phone: string): string | null {
   return null;
 }
 
-export type Refusal = "bad_number" | "not_on_allowlist" | "do_not_call" | "max_attempts" | "outside_window";
+export type Refusal = "bad_number" | "not_on_allowlist" | "do_not_call" | "max_attempts" | "outside_window" | "shop_closed";
 
 /**
  * The checks that run in code before any dial, whatever the model says.

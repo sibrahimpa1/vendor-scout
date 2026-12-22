@@ -1,8 +1,9 @@
 // What the pages show, worked out from the state: labels and colours for each status,
 // run totals, and the cost estimate.
 
-import { hasResult, isLive, isTerminal } from "./engine";
-import type { AppState, Call, CallOutcome, Run, Vendor, VendorStatus } from "./types";
+import { isLive, isTerminal } from "./engine";
+import { CLEAR, board, type Board } from "./scout";
+import type { AppState, Call, CallOutcome, QuestionSet, Run, Vendor, VendorStatus } from "./types";
 
 export type Tone = "neutral" | "good" | "warn" | "bad" | "accent";
 
@@ -23,6 +24,7 @@ export const STATUS: Record<VendorStatus, { label: string; tone: Tone; live?: bo
   unreachable: { label: "Unreachable", tone: "bad" },
   wrong_number: { label: "Wrong number", tone: "bad" },
   handoff: { label: "Wants a person", tone: "warn" },
+  held: { label: "Not needed", tone: "neutral" },
 };
 
 export const OUTCOME: Record<CallOutcome, { label: string; tone: Tone }> = {
@@ -65,28 +67,35 @@ export interface RunStats {
   cost: number;
   needsCheck: number;
   approvedRows: number;
+  /** Held when the target was reached: approved, but not called. */
+  held: number;
+  /** Vendors that can do the job as asked. */
+  qualified: number;
+  /** Every vendor with answers, judged and ranked. */
+  board: Board;
 }
 
-/** A cell a person should look at: the agent was not sure, or the answer is missing. */
-export function needsCheck(v: Vendor, fieldIds: string[]): boolean {
+/** A row a person should look at: the agent was not sure, an answer is missing, or the price is far under the others. */
+export function needsCheck(v: Vendor, fieldIds: string[], low = false): boolean {
   if (v.review === "approved") return false;
-  if (v.status === "partial" || v.review === "flagged") return true;
+  if (v.status === "partial" || v.review === "flagged" || low) return true;
   if (v.status !== "completed") return false;
-  return fieldIds.some((f) => (v.answers[f]?.confidence ?? 0) < 0.7);
+  return fieldIds.some((f) => (v.answers[f]?.confidence ?? 0) < CLEAR);
 }
 
-export function runStats(s: AppState, run: Run, fieldIds: string[]): RunStats {
+export function runStats(s: AppState, run: Run, set: QuestionSet): RunStats {
   const vendors = s.vendors.filter((v) => v.runId === run.id);
   const calls = s.calls.filter((c) => c.runId === run.id);
   const approved = vendors.filter((v) => v.status !== "skipped" && (v.status !== "found" || v.selected));
   const talked = new Set(calls.filter((c) => c.turns.slice(0, c.shown).some((t) => t.who === "vendor")).map((c) => c.vendorId));
-  const rows = vendors.filter(hasResult);
+  const b = board(vendors, run, set);
+  const fieldIds = set.fields.map((f) => f.id);
   const minutes = calls.reduce((sum, c) => sum + callSeconds(c, s.clock), 0) / 60;
   return {
     approved: approved.length,
     reached: talked.size,
     answered: vendors.filter((v) => v.status === "completed").length,
-    results: rows.length,
+    results: b.rows.length,
     waiting: vendors.filter((v) => !isTerminal(v.status) && !STATUS[v.status].live).length,
     live: calls.filter(isLive).length,
     dead: vendors.filter((v) => v.status === "unreachable" || v.status === "wrong_number" || v.status === "declined").length,
@@ -95,20 +104,10 @@ export function runStats(s: AppState, run: Run, fieldIds: string[]): RunStats {
     minutes,
     cost: minutes * COST_PER_MIN,
     // Counted over the rows of the review table, so the numbers match its filters.
-    needsCheck: rows.filter((v) => needsCheck(v, fieldIds)).length,
-    approvedRows: rows.filter((v) => v.review === "approved").length,
+    needsCheck: b.rows.filter((r) => needsCheck(r.vendor, fieldIds, r.low)).length,
+    approvedRows: b.rows.filter((r) => r.vendor.review === "approved").length,
+    held: vendors.filter((v) => v.status === "held").length,
+    qualified: b.counts.qualified,
+    board: b,
   };
-}
-
-/** The lowest clear price among vendors that can do the job. */
-export function bestPrice(vendors: Vendor[]): Vendor | null {
-  const ok = vendors.filter((v) => v.status === "completed" && typeof v.answers.price?.value === "number" && v.answers.price.confidence >= 0.7 && v.answers.stock?.value !== false);
-  return ok.sort((a, b) => Number(a.answers.price.value) - Number(b.answers.price.value))[0] ?? null;
-}
-
-/** The soonest start (installers) or shortest wait (suppliers). */
-export function soonest(vendors: Vendor[]): Vendor | null {
-  const key = (v: Vendor) => v.answers.availability ?? v.answers.lead;
-  const ok = vendors.filter((v) => v.status === "completed" && typeof key(v)?.value === "number");
-  return ok.sort((a, b) => Number(key(a).value) - Number(key(b).value))[0] ?? null;
 }

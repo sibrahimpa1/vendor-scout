@@ -1,21 +1,24 @@
 "use client";
 
-// The review table: one row per vendor, one column per question. Every value opens the
-// vendor's own words, and a person approves, corrects or flags the row.
+// The review tab: the shortlist, what is left for a person, and the table with one row per
+// vendor and one column per question. Every value opens the vendor's own words, and a person
+// approves, corrects or flags the row.
 
 import { Check, Download, Flag, MessageSquareQuote, PhoneForwarded, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CheckMark, StatusBadge } from "@/components/bits";
+import { FitCell, Shortlist, ToDo } from "@/components/fit";
 import { Empty, Pill, Segmented, cx, ghostButton, secondaryButton } from "@/components/ui";
-import { hasResult } from "@/lib/engine";
 import { toCsv } from "@/lib/csv";
+import { money } from "@/lib/fmt";
+import { board, hasResult, nextSteps } from "@/lib/scout";
 import { actions } from "@/lib/store";
 import type { Answer, AppState, FieldDef, QuestionSet, Run, Vendor } from "@/lib/types";
-import { bestPrice, needsCheck } from "@/lib/view";
+import { needsCheck } from "@/lib/view";
 
-type Filter = "all" | "check" | "approved" | "none";
-type Sort = "price" | "soon" | "match";
+type Filter = "all" | "fit" | "check" | "approved" | "none";
+type Sort = "rank" | "price" | "soon" | "match";
 
 function Cell({ field, a, missing }: { field: FieldDef; a: Answer | undefined; missing: boolean }) {
   if (!a) return <span className={missing ? "text-warn" : "text-faint"}>{missing ? "Missing" : "—"}</span>;
@@ -54,7 +57,7 @@ function Evidence({ s, vendor, field, onClose }: { s: AppState; vendor: Vendor; 
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
       }}
-      className="turn-in fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-line-strong bg-surface-2 p-5 shadow-[0_24px_60px_-12px_rgb(0_0_0/0.55)] sm:inset-x-auto sm:right-6 sm:w-[400px] focus:outline-none lg:bottom-6"
+      className="turn-in fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 rounded-2xl border border-line-strong bg-surface-2 p-5 shadow-[0_20px_50px_-14px_rgb(45_35_20/0.35)] sm:inset-x-auto sm:right-6 sm:w-[400px] focus:outline-none lg:bottom-6"
       aria-label={`${field.label} for ${vendor.name}`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -111,7 +114,7 @@ function Evidence({ s, vendor, field, onClose }: { s: AppState; vendor: Vendor; 
 
 export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: QuestionSet }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [sort, setSort] = useState<Sort>("price");
+  const [sort, setSort] = useState<Sort>("rank");
   const [open, setOpen] = useState<{ vendorId: string; field: string } | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const close = () => {
@@ -121,19 +124,27 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
 
   const fieldIds = set.fields.map((f) => f.id);
   const vendors = s.vendors.filter((v) => v.runId === run.id && v.status !== "skipped" && v.status !== "found");
-  const withResult = vendors.filter(hasResult);
+  const b = board(vendors, run, set);
   const without = vendors.filter((v) => !hasResult(v));
-  const low = bestPrice(vendors);
-  const speed = (v: Vendor) => Number((v.answers.availability ?? v.answers.lead)?.value ?? 1e9);
-  const price = (v: Vendor) => (typeof v.answers.price?.value === "number" ? v.answers.price.value : 1e9);
-  const sorted = [...withResult].sort((a, b) => (sort === "price" ? price(a) - price(b) : sort === "soon" ? speed(a) - speed(b) : b.match - a.match));
-  const rows = filter === "check" ? sorted.filter((v) => needsCheck(v, fieldIds)) : filter === "approved" ? sorted.filter((v) => v.review === "approved") : filter === "none" ? [] : sorted;
+  const toCheck = b.rows.filter((r) => needsCheck(r.vendor, fieldIds, r.low));
+  // The board comes ranked: vendors that can do the job first, best on top.
+  const sorted = sort === "rank" ? b.rows : [...b.rows].sort((x, y) => (sort === "price" ? (x.quote?.total ?? 1e12) - (y.quote?.total ?? 1e12) : sort === "soon" ? (x.days ?? 1e9) - (y.days ?? 1e9) : y.vendor.match - x.vendor.match));
+  const rows = filter === "fit" ? sorted.filter((r) => r.a.verdict === "qualified") : filter === "check" ? sorted.filter((r) => toCheck.includes(r)) : filter === "approved" ? sorted.filter((r) => r.vendor.review === "approved") : filter === "none" ? [] : sorted;
   const rest = filter === "all" || filter === "none" ? without : [];
+  const steps = nextSteps(s, run, b);
   const openVendor = open ? vendors.find((v) => v.id === open.vendorId) : undefined;
   const openField = open ? set.fields.find((f) => f.id === open.field) : undefined;
 
   return (
     <>
+    <div className="mb-4 grid grid-cols-1 gap-4 xl:grid-cols-5">
+      <div className="xl:col-span-3">
+        <Shortlist run={run} b={b} unit={set.unit} />
+      </div>
+      <div className="xl:col-span-2">
+        <ToDo run={run} steps={steps} />
+      </div>
+    </div>
     <section className="card rise">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4 pt-5">
         <Segmented
@@ -142,8 +153,9 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
           onChange={setFilter}
           options={[
             { value: "all", label: "All", count: vendors.length },
-            { value: "check", label: "To check", count: withResult.filter((v) => needsCheck(v, fieldIds)).length },
-            { value: "approved", label: "Approved", count: withResult.filter((v) => v.review === "approved").length },
+            { value: "fit", label: "Can do the job", count: b.counts.qualified },
+            { value: "check", label: "To check", count: toCheck.length },
+            { value: "approved", label: "Approved", count: b.rows.filter((r) => r.vendor.review === "approved").length },
             { value: "none", label: "No answers", count: without.length },
           ]}
         />
@@ -151,7 +163,8 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
           <label className="flex items-center gap-2 text-xs text-muted">
             Sort
             <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="field !min-h-9 !w-auto !rounded-lg !text-xs">
-              <option value="price">Lowest price</option>
+              <option value="rank">Best fit</option>
+              <option value="price">Lowest total</option>
               <option value="soon">Soonest</option>
               <option value="match">Best match</option>
             </select>
@@ -179,11 +192,17 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
         </Empty>
       ) : (
         <div className="overflow-x-auto border-t border-line">
-          <table className="w-full min-w-[1180px] border-collapse text-[13px]">
+          <table className="w-full min-w-[1420px] border-collapse text-[13px]">
             <thead>
               <tr className="border-b border-line">
                 <th scope="col" className="eyebrow left-0 z-10 bg-surface px-5 py-2.5 text-left font-normal sm:sticky">
                   Vendor
+                </th>
+                <th scope="col" className="eyebrow whitespace-nowrap px-3 py-2.5 text-left font-normal" title="Checked against what the job needs">
+                  Fit
+                </th>
+                <th scope="col" className="eyebrow whitespace-nowrap px-3 py-2.5 text-left font-normal" title="Unit price times the quantity, plus any delivery fee">
+                  Total for {run.qty}
                 </th>
                 {set.fields.map((f) => (
                   <th key={f.id} scope="col" className="eyebrow whitespace-nowrap px-3 py-2.5 text-left font-normal" title={f.help}>
@@ -196,7 +215,9 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
               </tr>
             </thead>
             <tbody>
-              {rows.map((v) => (
+              {rows.map((r) => {
+                const v = r.vendor;
+                return (
                 <tr key={v.id} className={cx("border-b border-line align-top last:border-b-0", v.review === "approved" && "bg-good-soft/40")}>
                   <th scope="row" className={cx("left-0 z-10 w-[230px] min-w-[230px] px-5 py-3 text-left font-normal sm:sticky", v.review === "approved" ? "bg-[color-mix(in_oklab,var(--good)_7%,var(--surface))]" : "bg-surface")}>
                     <Link href={`/vendors/${v.id}`} className="font-medium text-ink hover:text-accent">
@@ -206,10 +227,25 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
                       {v.distanceMi} mi · {v.phone}
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-1">
-                      {low?.id === v.id && <Pill tone="accent">Lowest price</Pill>}
+                      {r.rank != null && <Pill tone="accent">Rank {r.rank}</Pill>}
+                      {v.referredBy.length > 0 && <Pill tone="neutral">Recommended</Pill>}
                       {v.status !== "completed" && <StatusBadge status={v.status} />}
                     </div>
                   </th>
+                  <td className="w-[190px] min-w-[190px] px-3 py-3">
+                    <FitCell r={r} />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    {r.quote ? (
+                      <>
+                        <span className="num font-medium text-ink">{money(r.quote.total)}</span>
+                        {!r.quote.firm && <span className="mt-0.5 block text-[11px] text-warn">Not a firm price</span>}
+                        {r.quote.extra > 0 && <span className="mt-0.5 block text-[11px] text-faint">with {money(r.quote.extra)} delivery</span>}
+                      </>
+                    ) : (
+                      <span className="text-faint">—</span>
+                    )}
+                  </td>
                   {set.fields.map((f) => {
                     const a = v.answers[f.id];
                     const missing = !a && v.status === "partial";
@@ -254,7 +290,8 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
               {rest.map((v) => (
                 <tr key={v.id} className="border-b border-line align-top last:border-b-0">
                   <th scope="row" className="left-0 z-10 w-[230px] min-w-[230px] bg-surface px-5 py-3 text-left font-normal sm:sticky">
@@ -265,7 +302,7 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
                       {v.distanceMi} mi · {v.phone}
                     </div>
                   </th>
-                  <td colSpan={set.fields.length} className="px-3 py-3 text-muted">
+                  <td colSpan={set.fields.length + 2} className="px-3 py-3 text-muted">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={v.status} />
                       <span className="text-xs leading-snug">{v.lastOutcome || "Not called yet."}</span>
@@ -275,6 +312,11 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
                     {(v.status === "unreachable" || v.status === "handoff") && (
                       <button type="button" onClick={() => actions.recall(v.id)} className={ghostButton}>
                         <PhoneForwarded size={13} aria-hidden="true" /> Call again
+                      </button>
+                    )}
+                    {v.status === "held" && (
+                      <button type="button" onClick={() => actions.addToCalls(v.id)} className={ghostButton}>
+                        <PhoneForwarded size={13} aria-hidden="true" /> Call it
                       </button>
                     )}
                   </td>

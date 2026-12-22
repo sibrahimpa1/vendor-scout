@@ -33,8 +33,8 @@ export function readSaved(raw: string | null): AppState | null {
   const runs = new Set(state.runs.map((r) => r.id));
   const vendors = new Set(state.vendors.map((v) => v.id));
   const whole =
-    state.runs.every((r) => typeof r.id === "string" && isObject(r.location) && typeof r.status === "string") &&
-    state.vendors.every((v) => runs.has(v.runId) && isObject(v.answers) && isObject(v.sim) && typeof v.status === "string" && typeof v.tz === "string") &&
+    state.runs.every((r) => typeof r.id === "string" && isObject(r.location) && typeof r.status === "string" && isNumber(r.qty) && r.qty >= 1 && isNumber(r.target) && Array.isArray(r.needs) && typeof r.priority === "string") &&
+    state.vendors.every((v) => runs.has(v.runId) && isObject(v.answers) && isObject(v.sim) && typeof v.status === "string" && typeof v.tz === "string" && isObject(v.open) && Array.isArray(v.referredBy)) &&
     state.calls.every((c) => runs.has(c.runId) && vendors.has(c.vendorId) && Array.isArray(c.turns) && isNumber(c.shown) && isObject(c.after)) &&
     state.callbacks.every((c) => runs.has(c.runId) && vendors.has(c.vendorId));
   return whole ? state : null;

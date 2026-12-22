@@ -2,8 +2,9 @@
 // is in the 555-01xx range, which is reserved for fiction, so nothing here points at a real business.
 // With a places API key the real search in lib/providers/places.ts takes this step over.
 
+import { countWord } from "../question-sets";
 import { between, hashString, mulberry32, pick, shuffle, weighted, type Rng } from "../rng";
-import type { Persona, QuestionSet, Run, Truth, Vendor } from "../types";
+import type { Hours, Persona, QuestionSet, Run, Truth, Vendor } from "../types";
 
 const SURNAMES = ["Hollis", "Tate", "Barlow", "Greer", "Whitfield", "Odom", "Pruitt", "Lanier", "Mercer", "Dunn", "Vickers", "Calloway", "Sutton", "Braswell", "Kemp", "Royal"];
 const PREFIXES = ["Tri-County", "Interstate", "Crossroads", "ClearView", "Roadway", "Big Rig", "Fleetline", "Summit", "Patriot", "Precision", "Heartland", "Keystone", "Liberty", "All-Star"];
@@ -12,6 +13,15 @@ const SUPPLIER_SUFFIX = ["Glass Distributors", "Auto Glass Supply", "Glass Wareh
 const STREETS = ["Industrial Blvd", "Commerce Dr", "Riverside Dr", "Mill Rd", "Depot St", "Old Highway 41", "Airport Rd", "Warehouse Row", "Frontage Rd", "Trade Center Pkwy", "Foundry St", "Pine Ave"];
 const FIRST = ["Dale", "Tammy", "Marcus", "Rhonda", "Curtis", "Shelby", "Wade", "Latoya", "Earl", "Brenda", "Travis", "Renee", "Hank", "Denise", "Cody", "Marisol"];
 const ROLES = ["owner", "shop manager", "service manager", "fleet accounts"];
+
+/** Opening hours as the listing shows them, and as numbers for the scheduler. */
+const HOURS: readonly (readonly [string, Hours])[] = [
+  ["Mon to Fri, 8:00 to 5:00", { from: 8, to: 17, sat: false }],
+  ["Mon to Fri, 7:30 to 5:30", { from: 7.5, to: 17.5, sat: false }],
+  ["Mon to Sat, 8:00 to 5:00", { from: 8, to: 17, sat: true }],
+  ["Mon to Fri, 8:00 to 4:30", { from: 8, to: 16.5, sat: false }],
+  ["Mon to Fri, 9:00 to 5:00", { from: 9, to: 17, sat: false }],
+];
 
 /** How vendors behave on the phone, by share of a typical run. */
 const PERSONAS: readonly (readonly [Persona, number])[] = [
@@ -30,17 +40,17 @@ const PERSONAS: readonly (readonly [Persona, number])[] = [
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
-function truthFor(setId: string, rng: Rng, contact: string, email: string): Record<string, Truth> {
+function truthFor(setId: string, rng: Rng, contact: string, email: string, qty: number): Record<string, Truth> {
   const t: Record<string, Truth> = {};
   const sure = () => 0.9 + rng() * 0.08;
   const contactTruth: Truth = { value: `${contact} · ${email}`, display: `${contact} · ${email}`, say: `Send it to ${contact.split(",")[0]}. Email is ${email.replace("@", " at ")}.`, confidence: sure() };
 
   if (setId === "supplier") {
     const inStock = rng() < 0.55;
-    const onHand = inStock ? 6 : between(rng, 0, 4);
+    const onHand = inStock ? qty + between(rng, 0, 5) : between(rng, 0, Math.max(0, Math.min(4, qty - 1)));
     t.stock = inStock
-      ? { value: true, display: "Yes, 6 on hand", say: pick(rng, ["Let me check. Yes, I've got six of those on the shelf.", "Yep, we have those. Six is no problem."]), confidence: sure() }
-      : { value: false, display: onHand ? `No, ${onHand} on hand` : "No, none on hand", say: onHand ? `I'm showing ${onHand} here, not six.` : "No, I'm out of that one right now.", confidence: sure() };
+      ? { value: true, display: `Yes, ${onHand} on hand`, say: pick(rng, [`Let me check. Yes, I've got ${countWord(onHand)} of those on the shelf.`, `Yep, we have those. I'm showing ${countWord(onHand)}.`]), confidence: sure() }
+      : { value: false, display: onHand ? `No, ${onHand} on hand` : "No, none on hand", say: onHand ? `I'm showing ${countWord(onHand)} here, not ${countWord(qty)}.` : "No, I'm out of that one right now.", confidence: sure() };
     const price = between(rng, 19, 33) * 10 + pick(rng, [0, 5, 9]);
     const hedged = rng() < 0.2;
     t.price = hedged
@@ -76,7 +86,7 @@ function truthFor(setId: string, rng: Rng, contact: string, email: string): Reco
 
   const commercial = true;
   t.commercial = { value: commercial, display: "Yes", say: pick(rng, ["Yeah, we do trucks. Freightliner, Kenworth, Pete, all of them.", "Yes, heavy trucks are about half of what we do.", "We do. Class 8, buses, equipment cabs."]), confidence: sure() };
-  const mobile = rng() < 0.75;
+  const mobile = rng() < 0.85;
   const radius = pick(rng, [25, 30, 40, 50, 60]);
   t.mobile = mobile
     ? { value: true, display: `Yes, within ${radius} mi`, say: `Sure, we'll come out. We cover about ${radius} miles.`, confidence: sure() }
@@ -85,13 +95,14 @@ function truthFor(setId: string, rng: Rng, contact: string, email: string): Reco
   const hedged = rng() < 0.22;
   t.price = hedged
     ? { value: price, display: `${money(price - 25)} to ${money(price + 25)}`, say: `Probably somewhere between ${price - 25} and ${price + 25} apiece. Depends on whether it's the heated glass.`, confidence: 0.56 }
-    : { value: price, display: money(price), say: pick(rng, [`${price} each, installed.`, `For six of them I can do ${price} a truck, installed.`, `That one runs ${price} with the install.`]), confidence: sure() };
+    : { value: price, display: money(price), say: pick(rng, [`${price} each, installed.`, qty > 1 ? `For ${countWord(qty)} of them I can do ${price} a truck, installed.` : `I can do ${price}, installed.`, `That one runs ${price} with the install.`]), confidence: sure() };
   const days = weighted(rng, [[1, 3], [2, 4], [3, 3], [4, 2], [6, 1]] as const);
   t.availability = { value: days, display: days === 1 ? "Next working day" : `${days} working days`, say: days === 1 ? "I could have a crew out there tomorrow." : `We're about ${days} working days out right now.`, confidence: sure() };
-  const adas = pick(rng, [
-    ["In house", "We do the recalibration ourselves, static and dynamic."],
-    ["Sent out to a partner", "We send calibration out to a shop down the road. Adds a day."],
-    ["Not offered", "We don't do calibration. The dealer would have to do that."],
+  // Most truck glass shops calibrate or have someone who does; a few leave it to the dealer.
+  const adas = weighted(rng, [
+    [["In house", "We do the recalibration ourselves, static and dynamic."], 5],
+    [["Sent out to a partner", "We send calibration out to a shop down the road. Adds a day."], 4],
+    [["Not offered", "We don't do calibration. The dealer would have to do that."], 1.5],
   ] as const);
   t.adas = { value: adas[0], display: adas[0], say: adas[1], confidence: sure() };
   const warranty = pick(rng, [
@@ -124,9 +135,11 @@ export interface SearchResult {
  * Vendors for a run. `ids` hands out vendor ids so the caller's counter stays in one place.
  * The first ten personas are fixed, so every run shows one of each kind of call
  * (a clean answer, a voicemail with a call back, "try later", a hand-off...); the rest are drawn by weight.
+ * The same city and question set always give the same names and numbers, whatever the radius, so a
+ * second search in a city meets the vendors of the first one again.
  */
 export function generateVendors(run: Run, set: QuestionSet, nextId: () => string, count = 14): SearchResult {
-  const rng = mulberry32(hashString(`${run.location.city}|${run.location.state}|${set.id}|${run.radiusMi}`));
+  const rng = mulberry32(hashString(`${run.location.city}|${run.location.state}|${set.id}`));
   const suffixes = set.id === "supplier" ? SUPPLIER_SUFFIX : INSTALLER_SUFFIX;
   const names = new Set<string>();
   const firstNames = shuffle(rng, FIRST);
@@ -155,7 +168,8 @@ export function generateVendors(run: Run, set: QuestionSet, nextId: () => string
     // Match: listings that name trucks or fleets score higher than plain "auto glass".
     const keyword = /Truck|Fleet|Big Rig|Distributors|Wholesale|Supply|Warehouse/.test(name);
     const match = Math.max(35, Math.min(98, Math.round((keyword ? 78 : 58) + (rating - 4) * 14 - (distance / run.radiusMi) * 12 + rng() * 8)));
-    const truth = truthFor(set.id, rng, contact, email);
+    const truth = truthFor(set.id, rng, contact, email, run.qty);
+    const [hours, open] = pick(rng, HOURS);
     if (persona === "not_a_fit") {
       if (set.id === "supplier") truth.stock = { value: false, display: "Does not carry it", say: "We don't carry heavy truck glass at all, only passenger.", confidence: 0.95 };
       else truth.commercial = { value: false, display: "No, cars only", say: "No, we only do passenger cars and pickups. Nothing with air brakes.", confidence: 0.95 };
@@ -173,7 +187,8 @@ export function generateVendors(run: Run, set: QuestionSet, nextId: () => string
       bearing: Math.round(rng() * 360),
       rating,
       reviews,
-      hours: pick(rng, ["Mon to Fri, 8:00 to 5:00", "Mon to Fri, 7:30 to 5:30", "Mon to Sat, 8:00 to 5:00", "Mon to Fri, 8:00 to 4:30"]),
+      hours,
+      open,
       source: "Demo directory",
       match,
       matchNote: keyword ? "Listing names trucks, fleets or wholesale" : "General auto glass listing",
@@ -186,16 +201,21 @@ export function generateVendors(run: Run, set: QuestionSet, nextId: () => string
       note: "",
       lastOutcome: "",
       ref: refFor(run.location.city, i + 1),
+      known: null,
+      referredBy: [],
       sim: { persona, seed: hashString(name) + i, truth, greeter: first, contact, referral: "", reachable: persona === "no_answer" ? i >= opening.length && rng() < 0.5 : i < opening.length || rng() < 0.5 },
     });
   }
-  // A vendor that is not a fit recommends the best-matching one nearby.
-  const best = [...vendors].sort((a, b) => b.match - a.match)[0];
-  for (const v of vendors) v.sim.referral = v.id === best.id ? vendors.find((x) => x.id !== v.id)!.name : best.name;
   // The two weakest listings start unticked, so the reviewer sees the approval step doing something.
   // The first ten stay in: they carry one of each kind of call.
   const weakest = vendors.slice(opening.length).sort((a, b) => a.match - b.match).slice(0, 2);
   for (const v of weakest) v.selected = false;
+  // A vendor that is not a fit recommends another shop. It names one of the two the search ranked
+  // low, which is how a weak listing can turn out to be a good lead: that one answers when called.
+  const best = [...vendors].sort((a, b) => b.match - a.match)[0];
+  const lead = weakest.find((v) => !["not_a_fit", "declines", "wrong_number"].includes(v.sim.persona));
+  if (lead) lead.sim = { ...lead.sim, persona: "answers", reachable: true };
+  for (const v of vendors) v.sim.referral = lead && v.id !== lead.id ? lead.name : v.id === best.id ? vendors.find((x) => x.id !== v.id)!.name : best.name;
   vendors.sort((a, b) => b.match - a.match);
   const duplicates = between(rng, 2, 4);
   const noPhone = between(rng, 1, 2);

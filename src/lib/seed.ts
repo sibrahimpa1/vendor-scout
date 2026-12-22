@@ -3,6 +3,8 @@
 
 import { advance, createRun, emptyState, launchRun, runToEnd, setReview } from "./engine";
 import { METROS } from "./geo";
+import { getSet } from "./question-sets";
+import { board } from "./scout";
 import { nextWindowOpen } from "./rules";
 import type { AppState } from "./types";
 
@@ -28,11 +30,9 @@ export function buildSeed(now: number): AppState {
   advance(s, 4 * 60_000);
   launchRun(s, first.id);
   runToEnd(s, first.id);
-  // A reviewer has started on the table: the two cheapest clean rows are approved.
-  const priced = s.vendors
-    .filter((v) => v.runId === first.id && v.status === "completed" && (v.answers.price?.confidence ?? 0) >= 0.7)
-    .sort((a, b) => Number(a.answers.price.value) - Number(b.answers.price.value));
-  for (const v of priced.slice(0, 2)) setReview(s, v.id, "approved");
+  // A reviewer has started on the table: the two best-ranked vendors are approved.
+  const ranked = board(s.vendors.filter((v) => v.runId === first.id), first, getSet(first.setId)).shortlist;
+  for (const r of ranked.slice(0, 2)) setReview(s, r.vendor.id, "approved");
 
   advance(s, 6 * 60_000);
   const second = createRun(s, { location: savannah, radiusMi: 50, setId: "supplier" });

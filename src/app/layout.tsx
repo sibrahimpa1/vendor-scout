@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
-import { InlineScript } from "@/components/inline-script";
-import { themeScript } from "@/components/theme-toggle";
 
 // One typeface for everything: Inter, with tabular figures for numbers.
 const inter = Inter({ variable: "--font-inter", subsets: ["latin", "latin-ext"] });
@@ -14,20 +12,15 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    // Same as --bg in globals.css. The theme toggle updates the tag for the chosen theme.
-    { media: "(prefers-color-scheme: dark)", color: "#0b0a13" },
-    { media: "(prefers-color-scheme: light)", color: "#f7f3ec" },
-  ],
+  // Same as --bg in globals.css.
+  themeColor: "#f7f3ec",
+  colorScheme: "light",
   viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
-      <head>
-        <InlineScript html={themeScript} />
-      </head>
+    <html lang="en" className={`${inter.variable} h-full antialiased`}>
       <body className="min-h-full font-sans">{children}</body>
     </html>
   );

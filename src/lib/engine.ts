@@ -5,13 +5,19 @@
 // and "a call ended" becomes its webhook; the scheduling around them stays as it is here.
 
 import { plural } from "./fmt";
-import { getSet, jobLine } from "./question-sets";
-import { blockReason, formatWhen, nextWindowOpen } from "./rules";
+import { defaultNeeds, getSet, jobLine } from "./question-sets";
+import { blockReason, formatWhen, nextWindowOpen, shopWindow } from "./rules";
+import { board, hasResult, lastSeen } from "./scout";
 import { buildScript } from "./sim/scripts";
 import { generateVendors } from "./sim/vendors";
-import type { Activity, Answer, AppState, Call, Callback, FieldType, Run, RunLocation, Settings, Vendor, VendorStatus } from "./types";
+import type { Activity, Answer, AppState, Call, Callback, FieldType, Priority, Run, RunLocation, Settings, Vendor, VendorStatus } from "./types";
 
-export const STATE_VERSION = 3;
+export { hasResult };
+
+export const STATE_VERSION = 4;
+
+/** False for a vendor an earlier run knew about but never dialled. */
+export const isCalled = (status: VendorStatus) => status !== "skipped" && status !== "held" && status !== "found";
 
 export const DEFAULT_SETTINGS: Settings = {
   company: process.env.NEXT_PUBLIC_COMPANY_NAME || "Commercial Auto Glass Co.",
@@ -33,10 +39,8 @@ export function emptyState(clock: number): AppState {
 }
 
 /** Statuses after which the agent does nothing more for a vendor. */
-export const TERMINAL: VendorStatus[] = ["found", "skipped", "completed", "partial", "not_a_fit", "declined", "unreachable", "wrong_number", "handoff"];
+export const TERMINAL: VendorStatus[] = ["found", "skipped", "completed", "partial", "not_a_fit", "declined", "unreachable", "wrong_number", "handoff", "held"];
 export const isTerminal = (s: VendorStatus) => TERMINAL.includes(s);
-/** Vendors with an answer worth reviewing. */
-export const hasResult = (v: Vendor) => v.status === "completed" || v.status === "partial" || v.status === "not_a_fit";
 export const isLive = (c: Call) => c.endedAt == null;
 
 const id = (s: AppState, prefix: string) => `${prefix}${s.seq++}`;
@@ -50,7 +54,19 @@ export interface NewRun {
   location: RunLocation;
   radiusMi: number;
   setId: string;
+  /** Units the job is for. Default 6. */
+  qty?: number;
+  /** Requirement ids switched on. Default: the set's usual ones. */
+  needs?: string[];
+  maxPrice?: number | null;
+  maxDays?: number | null;
+  /** Stop once this many vendors qualify. Default: the set's. 0 calls everyone. */
+  target?: number;
+  priority?: Priority;
 }
+
+const whole = (n: unknown, min: number, max: number, fallback: number) => (typeof n === "number" && Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback);
+const limit = (n: unknown, max: number) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.min(max, Math.round(n)) : null);
 
 /** Search step: creates a draft run with the vendors found. Nothing is called yet. */
 /** True when this number asked not to be called again. */
@@ -67,17 +83,32 @@ export function createRun(s: AppState, input: NewRun): Run {
     location: input.location,
     radiusMi: input.radiusMi,
     setId: set.id,
-    job: jobLine(set, input.location.city),
+    job: "",
+    qty: whole(input.qty, 1, 99, 6),
+    // Locked requirements are always on, and an id the set does not have is dropped.
+    needs: set.requirements.filter((r) => r.locked || (input.needs ?? defaultNeeds(set)).includes(r.id)).map((r) => r.id),
+    maxPrice: limit(input.maxPrice, 100_000),
+    maxDays: limit(input.maxDays, 60),
+    target: whole(input.target, 0, 20, set.defaultTarget),
+    priority: input.priority === "price" || input.priority === "speed" ? input.priority : "balanced",
+    stoppedAt: null,
     createdAt: s.clock,
     status: "draft",
     startedAt: null,
     completedAt: null,
     searchStats: { listings: 0, duplicates: 0, noPhone: 0 },
   };
+  run.job = jobLine(set, run.location.city, run.qty);
   const found = generateVendors(run, set, () => id(s, "v"));
   run.searchStats = found.stats;
-  // A number on the do-not-call list is shown in the results but cannot be ticked.
-  for (const v of found.vendors) if (onDnc(s, v.phone)) v.selected = false;
+  for (const v of found.vendors) {
+    // What an earlier run learned about the same vendor comes along, and a dead end stays unticked.
+    v.known = lastSeen(s, v, set.id, run.id);
+    // A number on the do-not-call list is shown in the results but cannot be ticked.
+    if (v.known?.skip || onDnc(s, v.phone)) v.selected = false;
+    // A shop another vendor recommended last time is worth a call this time.
+    else if (v.known && !isCalled(v.known.status)) v.selected = true;
+  }
   s.runs.unshift(run);
   s.vendors.push(...found.vendors);
   log(s, { runId: run.id, vendorId: null, callId: null, tone: "accent", text: `Search near ${run.location.city}, ${run.location.state}: ${found.vendors.length} vendors with a phone number, ${found.stats.duplicates} duplicate listings merged.` });
@@ -136,6 +167,9 @@ function openCallback(s: AppState, cb: Omit<Callback, "id" | "createdAt" | "stat
   s.callbacks.unshift({ ...cb, id: id(s, "k"), createdAt: s.clock, status: "open", resultCallId: null });
 }
 
+/** How long to wait before the next try: the gap from the calling rules, doubled after each attempt. */
+export const retryGapMs = (s: Settings, attempts: number) => s.retryGapMin * 60_000 * 2 ** Math.max(0, attempts - 1);
+
 /** Retry later, or give up when the attempts are used. */
 function retryOrGiveUp(s: AppState, v: Vendor, why: string) {
   if (v.attempts >= s.settings.maxAttempts) {
@@ -149,7 +183,7 @@ function retryOrGiveUp(s: AppState, v: Vendor, why: string) {
     return;
   }
   v.status = v.status === "voicemail_left" ? "voicemail_left" : "retry_scheduled";
-  v.nextActionAt = nextWindowOpen(s.clock + s.settings.retryGapMin * 60_000, v.tz, s.settings);
+  v.nextActionAt = nextWindowOpen(s.clock + retryGapMs(s.settings, v.attempts), v.tz, shopWindow(s.settings, v.open));
   v.lastOutcome = `${why} Attempt ${v.attempts + 1} of ${s.settings.maxAttempts} at ${formatWhen(v.nextActionAt, s.clock, v.tz)}.`;
 }
 
@@ -186,6 +220,7 @@ function finalize(s: AppState, call: Call) {
       v.lastOutcome = call.summary;
       v.note = `Recommends ${v.sim.referral}.`;
       log(s, { ...base, tone: "neutral", text: `${v.name}: ${call.summary}` });
+      refer(s, v, v.sim.referral);
       break;
     case "declined":
       v.status = "declined";
@@ -233,6 +268,41 @@ function finalize(s: AppState, call: Call) {
   }
 }
 
+/**
+ * A vendor named another shop on the call. When that shop is in this run's search results the
+ * recommendation is kept on it: it counts a little in the ranking, and if the shop was left out
+ * a person is asked whether to call it after all. Nobody is dialled on a vendor's word alone.
+ */
+function refer(s: AppState, from: Vendor, name: string) {
+  const to = s.vendors.find((x) => x.runId === from.runId && x.id !== from.id && x.name === name);
+  if (!to || to.referredBy.includes(from.name)) return;
+  to.referredBy.push(from.name);
+  if (to.status === "skipped" || to.status === "held") log(s, { runId: from.runId, vendorId: to.id, callId: null, tone: "accent", text: `${from.name} recommends ${to.name}, which was not called. It is waiting for your OK.` });
+}
+
+/**
+ * Enough vendors can do the job: the ones not reached yet are held instead of called. A callback
+ * a vendor asked for is still made, since they are expecting it. Happens once per run; a vendor a
+ * person queues afterwards is called as usual.
+ */
+function stopAtTarget(s: AppState, run: Run) {
+  if (run.target <= 0 || run.stoppedAt != null) return;
+  const vendors = s.vendors.filter((v) => v.runId === run.id);
+  const qualified = board(vendors, run, getSet(run.setId)).counts.qualified;
+  if (qualified < run.target) return;
+  run.stoppedAt = s.clock;
+  let held = 0;
+  for (const v of vendors) {
+    if (v.status !== "queued" && v.status !== "waiting_window" && v.status !== "retry_scheduled" && v.status !== "voicemail_left") continue;
+    v.lastOutcome = v.attempts ? `Stopped after ${plural(v.attempts, "attempt")}: the target of ${run.target} was reached.` : `Not called: the target of ${run.target} was reached.`;
+    v.status = "held";
+    v.nextActionAt = null;
+    for (const cb of s.callbacks) if (cb.vendorId === v.id && cb.status === "open" && cb.kind === "awaiting_inbound") cb.status = "cancelled";
+    held += 1;
+  }
+  log(s, { runId: run.id, vendorId: null, callId: null, tone: "good", text: `${plural(qualified, "vendor")} can do the job, which was the target.${held ? ` ${plural(held, "vendor")} left uncalled.` : ""}` });
+}
+
 function progressCalls(s: AppState) {
   for (const call of s.calls) {
     if (call.endedAt != null) continue;
@@ -276,13 +346,15 @@ const isDue = (s: AppState, v: Vendor) => WAITING.includes(v.status) && (v.nextA
 function schedule(s: AppState) {
   let free = s.settings.lines - s.calls.filter((c) => isLive(c) && c.direction === "outbound").length;
   const running = s.runs.filter((r) => r.status === "running");
+  for (const run of running) stopAtTarget(s, run);
   const startedAt = new Map(running.map((r) => [r.id, r.startedAt ?? r.createdAt]));
   // One queue for every running run. Booked callbacks first, then retries, then the fresh queue.
   // Inside each group the one that has waited longest goes first, so a new run cannot push an
-  // older run's vendors back.
+  // older run's vendors back. Among vendors not called yet the best match to the search goes
+  // first, so the likeliest fits are reached before a target stops the run.
   const order = (v: Vendor) => (v.status === "callback_scheduled" ? 0 : v.status === "queued" || v.status === "waiting_window" ? 2 : 1);
-  const since = (v: Vendor) => v.nextActionAt ?? startedAt.get(v.runId) ?? 0;
-  const due = s.vendors.filter((v) => startedAt.has(v.runId) && isDue(s, v)).sort((a, b) => order(a) - order(b) || since(a) - since(b));
+  const since = (v: Vendor) => (order(v) === 2 ? startedAt.get(v.runId) ?? 0 : v.nextActionAt ?? 0);
+  const due = s.vendors.filter((v) => startedAt.has(v.runId) && isDue(s, v)).sort((a, b) => order(a) - order(b) || since(a) - since(b) || b.match - a.match);
   for (const v of due) {
     const booked = v.status === "callback_scheduled";
     // A callback the vendor asked for is always made: the attempt cap is for unanswered calls.
@@ -298,12 +370,13 @@ function schedule(s: AppState) {
       retryOrGiveUp(s, v, v.status === "voicemail_left" ? "No call back." : "No answer.");
       continue;
     }
-    if (why === "outside_window") {
-      const open = nextWindowOpen(s.clock, v.tz, s.settings);
+    if (why === "outside_window" || why === "shop_closed") {
+      // The next moment that is inside the calling hours and inside the shop's own hours.
+      const open = nextWindowOpen(s.clock, v.tz, shopWindow(s.settings, v.open));
       if (v.status === "queued") v.status = "waiting_window";
       if (v.nextActionAt !== open) {
         v.nextActionAt = open;
-        v.lastOutcome = `Outside calling hours for ${v.city}. Next window: ${formatWhen(open, s.clock, v.tz)}.`;
+        v.lastOutcome = why === "shop_closed" ? `The shop is closed now (${v.hours}). Next try: ${formatWhen(open, s.clock, v.tz)}.` : `Outside calling hours for ${v.city}. Next window: ${formatWhen(open, s.clock, v.tz)}.`;
         // The booked time moved with the calling hours, so the callback shows the new one.
         for (const cb of s.callbacks) if (cb.vendorId === v.id && cb.kind === "scheduled" && cb.status === "open") cb.dueAt = open;
       }
@@ -320,7 +393,8 @@ function schedule(s: AppState) {
       run.status = "completed";
       run.completedAt = s.clock;
       const done = vendors.filter(hasResult).length;
-      log(s, { runId: run.id, vendorId: null, callId: null, tone: "good", text: `Run finished: ${done} of ${vendors.filter((v) => v.status !== "skipped").length} vendors gave answers. The table is ready for review.` });
+      const called = vendors.filter((v) => v.status !== "skipped" && v.status !== "held").length;
+      log(s, { runId: run.id, vendorId: null, callId: null, tone: "good", text: `Run finished: ${done} of ${called} vendors called gave answers. The table is ready for review.` });
     }
   }
 }
@@ -421,6 +495,43 @@ export function closeCallback(s: AppState, callbackId: string, status: "done" | 
   }
 }
 
+/** Back to calling: a finished run starts again when a person queues a vendor on it. */
+function reopen(s: AppState, runId: string) {
+  const run = s.runs.find((r) => r.id === runId);
+  if (run?.status !== "completed") return;
+  run.status = "running";
+  run.completedAt = null;
+}
+
+/** Call a vendor that was left out or held, for example after another vendor recommended it. */
+export function addToCalls(s: AppState, vendorId: string) {
+  const v = s.vendors.find((x) => x.id === vendorId);
+  const run = v && s.runs.find((r) => r.id === v.runId);
+  if (!v || !run || run.status === "draft" || (v.status !== "skipped" && v.status !== "held") || onDnc(s, v.phone)) return;
+  v.status = "queued";
+  v.selected = true;
+  v.nextActionAt = null;
+  v.lastOutcome = "";
+  reopen(s, run.id);
+  log(s, { runId: run.id, vendorId: v.id, callId: null, tone: "accent", text: `${v.name}: added to the calls by a reviewer.` });
+}
+
+/** Call everyone who was held when the target was reached. The run then has no target any more. */
+export function callHeld(s: AppState, runId: string) {
+  const run = s.runs.find((r) => r.id === runId);
+  if (!run || run.status === "draft") return;
+  const held = s.vendors.filter((v) => v.runId === runId && v.status === "held" && !onDnc(s, v.phone));
+  if (!held.length) return;
+  run.target = 0;
+  for (const v of held) {
+    v.status = "queued";
+    v.nextActionAt = null;
+    v.lastOutcome = "";
+  }
+  reopen(s, runId);
+  log(s, { runId, vendorId: null, callId: null, tone: "accent", text: `${plural(held.length, "held vendor")} put back in the queue by a reviewer.` });
+}
+
 /** Put a vendor back in the queue for one more call, e.g. after a reviewer flags an answer. */
 export function recall(s: AppState, vendorId: string) {
   const v = s.vendors.find((x) => x.id === vendorId);
@@ -436,9 +547,6 @@ export function recall(s: AppState, vendorId: string) {
   for (const cb of s.callbacks) if (cb.vendorId === v.id && cb.status === "open") cb.status = cb.kind === "handoff" ? "done" : "cancelled";
   // The second call reaches someone who can answer.
   if (v.sim.persona !== "answers") v.sim = { ...v.sim, persona: "answers" };
-  if (run.status === "completed") {
-    run.status = "running";
-    run.completedAt = null;
-  }
+  reopen(s, run.id);
   log(s, { runId: v.runId, vendorId: v.id, callId: null, tone: "accent", text: `${v.name}: queued for another call by a reviewer.` });
 }

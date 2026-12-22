@@ -1,15 +1,17 @@
 "use client";
 
-import { ArrowLeft, Check, Flag, ListChecks, MessageSquareText, PhoneCall, PhoneForwarded, PhoneIncoming, PhoneOutgoing, Star, StickyNote, Store } from "lucide-react";
+import { ArrowLeft, Check, Flag, ListChecks, MessageSquareText, PhoneCall, PhoneForwarded, PhoneIncoming, PhoneOutgoing, Star, StickyNote, Store, Target } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Attempts, CheckMark, Fact, OutcomeBadge, StatusBadge, Transcript } from "@/components/bits";
+import { Checks, VerdictPill } from "@/components/fit";
 import { PageSkeleton } from "@/components/shell";
 import { Card, CardHeader, Empty, Pill, cx, secondaryButton } from "@/components/ui";
-import { isLive } from "@/lib/engine";
-import { clockLen } from "@/lib/fmt";
+import { hasResult, isCalled, isLive } from "@/lib/engine";
+import { clockLen, money } from "@/lib/fmt";
 import { getSet } from "@/lib/question-sets";
 import { formatDay, formatTime, formatWhen } from "@/lib/rules";
+import { board } from "@/lib/scout";
 import { actions, useApp } from "@/lib/store";
 import { COST_PER_MIN, callSeconds } from "@/lib/view";
 
@@ -153,7 +155,10 @@ export function VendorView({ id }: { id: string }) {
   const set = getSet(run.setId);
   const calls = s.calls.filter((c) => c.vendorId === v.id).sort((a, b) => a.startedAt - b.startedAt);
   const callbacks = s.callbacks.filter((c) => c.vendorId === v.id);
-  const canRecall = !s.dnc.some((d) => d.phone === v.phone) && !["dialing", "in_call", "queued", "found", "skipped"].includes(v.status);
+  const canRecall = !s.dnc.some((d) => d.phone === v.phone) && !["dialing", "in_call", "queued", "found", "skipped", "held"].includes(v.status);
+  const canAdd = (v.status === "skipped" || v.status === "held") && run.status !== "draft" && !s.dnc.some((d) => d.phone === v.phone);
+  const fit = board(s.vendors.filter((x) => x.runId === run.id), run, set);
+  const row = fit.rows.find((r) => r.vendor.id === v.id);
 
   return (
     <>
@@ -182,17 +187,29 @@ export function VendorView({ id }: { id: string }) {
           <p className="mt-2 text-[13px] text-faint">
             {v.hours} · Source: {v.source} · Match {v.match}: {v.matchNote.toLowerCase()}
           </p>
+          {v.known && (
+            <p className="mt-1 text-[13px] text-faint">
+              {isCalled(v.known.status) ? "Called before" : "Earlier search"}, {formatDay(v.known.at, v.tz)} ({v.known.runName}): {v.known.line.charAt(0).toLowerCase() + v.known.line.slice(1)}.
+            </p>
+          )}
+          {v.referredBy.length > 0 && <p className="mt-1 text-[13px] text-accent">Recommended on a call by {v.referredBy.join(" and ")}.</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => actions.review(v.id, v.review === "approved" ? "pending" : "approved")} aria-pressed={v.review === "approved"} className={cx(secondaryButton, v.review === "approved" && "!border-transparent !bg-good !text-[var(--bg)]")}>
+          <button type="button" hidden={!hasResult(v)} onClick={() => actions.review(v.id, v.review === "approved" ? "pending" : "approved")} aria-pressed={v.review === "approved"} className={cx(secondaryButton, v.review === "approved" && "!border-transparent !bg-good !text-[var(--bg)]")}>
             <Check size={13} aria-hidden="true" /> {v.review === "approved" ? "Approved" : "Approve"}
           </button>
           <button type="button" onClick={() => actions.review(v.id, v.review === "flagged" ? "pending" : "flagged")} aria-pressed={v.review === "flagged"} className={cx(secondaryButton, v.review === "flagged" && "!border-transparent !bg-warn-soft !text-warn")}>
             <Flag size={13} aria-hidden="true" /> {v.review === "flagged" ? "Flagged" : "Flag"}
           </button>
-          <button type="button" onClick={() => actions.recall(v.id)} disabled={!canRecall} title={canRecall ? "Put this vendor back in the queue for one more call" : "Not available for this vendor right now"} className={cx(secondaryButton, "disabled:cursor-not-allowed disabled:opacity-50")}>
-            <PhoneForwarded size={13} aria-hidden="true" /> Call again
-          </button>
+          {canAdd ? (
+            <button type="button" onClick={() => actions.addToCalls(v.id)} className={secondaryButton}>
+              <PhoneForwarded size={13} aria-hidden="true" /> Call it
+            </button>
+          ) : (
+            <button type="button" onClick={() => actions.recall(v.id)} disabled={!canRecall} title={canRecall ? "Put this vendor back in the queue for one more call" : "Not available for this vendor right now"} className={cx(secondaryButton, "disabled:cursor-not-allowed disabled:opacity-50")}>
+              <PhoneForwarded size={13} aria-hidden="true" /> Call again
+            </button>
+          )}
         </div>
       </header>
 
@@ -229,6 +246,20 @@ export function VendorView({ id }: { id: string }) {
         </Card>
 
         <div className="space-y-4 lg:col-span-2">
+          {row && (
+            <Card className="rise">
+              <CardHeader
+                title="Fit for this job"
+                icon={<Target />}
+                eyebrow={row.rank != null ? `Rank ${row.rank} of ${fit.counts.qualified}, score ${row.score}` : row.quote ? `${money(row.quote.total)} for ${run.qty}` : undefined}
+                right={<VerdictPill verdict={row.a.verdict} />}
+              />
+              <div className="border-t border-line">
+                <Checks a={row.a} />
+              </div>
+              {row.reasons.length > 0 && <p className="border-t border-line px-5 py-3 text-xs leading-snug text-muted">{row.reasons.join(". ")}.</p>}
+            </Card>
+          )}
           <Card className="rise">
             <CardHeader title="Calls" icon={<PhoneCall />} right={<Attempts used={v.attempts} max={s.settings.maxAttempts} />} />
             {calls.length ? (

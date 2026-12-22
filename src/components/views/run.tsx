@@ -1,18 +1,19 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, CalendarClock, Check, ListChecks, MapPin, Pause, PhoneCall, PhoneIncoming, PhoneOutgoing, Play, Radar, ShieldCheck, Star, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, Check, ListChecks, MapPin, Pause, PhoneCall, PhoneForwarded, PhoneIncoming, PhoneOutgoing, Play, Radar, ShieldCheck, Star, Target, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Attempts, LineCard, OutcomeBadge, StatusBadge } from "@/components/bits";
 import { PageSkeleton } from "@/components/shell";
 import { Card, CardHeader, Empty, Kpi, Pill, Segmented, Td, Th, cx, primaryButton, secondaryButton } from "@/components/ui";
-import { isLive, isTerminal, onDnc } from "@/lib/engine";
-import { clockLen, cost, plural } from "@/lib/fmt";
+import { isCalled, isLive, isTerminal, onDnc } from "@/lib/engine";
+import { clockLen, cost, money, plural } from "@/lib/fmt";
 import { locationLabel, tzAbbr } from "@/lib/geo";
 import { getSet } from "@/lib/question-sets";
-import { formatTime, formatWhen, hourLabel, inWindow } from "@/lib/rules";
+import { formatDay, formatTime, formatWhen, hourLabel, inWindow } from "@/lib/rules";
+import { dayText } from "@/lib/scout";
 import { actions, useApp } from "@/lib/store";
-import type { AppState, Run, Vendor } from "@/lib/types";
+import type { AppState, QuestionSet, Run, Vendor } from "@/lib/types";
 import { COST_PER_MIN, STATUS, callSeconds, runStats, type RunStats } from "@/lib/view";
 import { ResultsTable } from "./results";
 import { RunStatusPill } from "./runs";
@@ -80,11 +81,13 @@ function RulesCard({ s, run }: { s: AppState; run: Run }) {
   const open = inWindow(s.clock, run.location.tz, st);
   const rows: [string, string][] = [
     ["Calling hours", `${hourLabel(st.windowStart)} to ${hourLabel(st.windowEnd)} ${tzAbbr(run.location.tz, s.clock)}${st.weekdaysOnly ? ", Mon to Fri" : ""}`],
+    ["Shop hours", "Each shop is called only while its listing says it is open"],
+    ["Order", "Best match to the search first"],
     ["Lines", `${st.lines} calls at the same time`],
-    ["Attempts", `Up to ${st.maxAttempts} per vendor, ${st.retryGapMin} min apart`],
+    ["Attempts", st.maxAttempts > 1 ? `Up to ${st.maxAttempts} per vendor. The wait starts at ${st.retryGapMin} min and doubles` : "One per vendor"],
     ["Introduces itself", st.discloseAi ? `As ${st.agentName}, an AI assistant for ${st.company.replace(/\.$/, "")}` : `As ${st.agentName} from ${st.company.replace(/\.$/, "")}`],
     ["Recording", st.recordingNotice ? "Says the call may be recorded" : "No recording notice"],
-    ["Voicemail", st.leaveVoicemail ? `Leaves a message with ${st.callbackNumber} and a reference` : "Hangs up without a message"],
+    ["Voicemail", st.leaveVoicemail ? `One message per vendor, with ${st.callbackNumber} and a reference` : "Hangs up without a message"],
     ["Do not call", `${plural(s.dnc.length, "number")} on the list, checked before every dial`],
   ];
   return (
@@ -151,10 +154,16 @@ function Approval({ s, run, vendors }: { s: AppState; run: Run; vendors: Vendor[
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium text-ink">
                         {v.name}
                         {blocked && <Pill tone="bad">Do not call</Pill>}
+                        {v.known && !blocked && <Pill tone={v.known.skip ? "warn" : "accent"}>{isCalled(v.known.status) ? "Called before" : "Recommended"}</Pill>}
                       </div>
                       <div className="num mt-0.5 text-[11px] text-faint">
                         {v.phone} · {v.address} · {v.hours}
                       </div>
+                      {v.known && (
+                        <div className="mt-1 text-[11px] leading-snug text-muted">
+                          {formatDay(v.known.at, v.tz)}, {v.known.runName}: {v.known.line.charAt(0).toLowerCase() + v.known.line.slice(1)}.{v.known.skip ? " Left unticked." : ""}
+                        </div>
+                      )}
                     </Td>
                     <Td>
                       <div className="flex items-center gap-2">
@@ -188,6 +197,7 @@ function Approval({ s, run, vendors }: { s: AppState; run: Run; vendors: Vendor[
           <div className="display mt-1 text-[34px] leading-none">{plural(picked.length, "vendor")}</div>
           <p className="mt-2 text-[13px] leading-snug text-[var(--on-hero-muted)]">
             About {Math.round(estMin)} minutes on the line, about {cost(estMin * COST_PER_MIN)} at {Math.round(COST_PER_MIN * 100)} cents a minute.
+            {run.target > 0 ? ` Less if ${run.target} can do the job early: the calls stop there.` : ""}
           </p>
           <button type="button" onClick={() => actions.launch(run.id)} disabled={!picked.length} className="mt-4 inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-[#2b1f86] transition-[filter] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60">
             <PhoneCall size={16} aria-hidden="true" /> Start calling
@@ -201,19 +211,27 @@ function Approval({ s, run, vendors }: { s: AppState; run: Run; vendors: Vendor[
 
 function VendorRow({ s, v }: { s: AppState; v: Vendor }) {
   const next = v.nextActionAt != null && !isTerminal(v.status) ? formatWhen(v.nextActionAt, s.clock, v.tz) : null;
+  // Left out or held: a person can still send the agent to it.
+  const canAdd = (v.status === "skipped" || v.status === "held") && !onDnc(s, v.phone);
+  const line = v.referredBy.length && canAdd ? `Recommended by ${v.referredBy.join(" and ")}.` : v.lastOutcome || (next ? `Next action at ${next}` : "");
   return (
-    <li className="border-t border-line first:border-t-0">
-      <Link href={`/vendors/${v.id}`} className="flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-surface-2/60">
+    <li className="flex items-center border-t border-line first:border-t-0">
+      <Link href={`/vendors/${v.id}`} className="flex min-w-0 flex-1 items-center gap-3 px-5 py-2.5 transition-colors hover:bg-surface-2/60">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="truncate text-[13px] text-ink">{v.name}</span>
             <span className="num text-[11px] text-faint">{v.distanceMi} mi</span>
           </div>
-          {(v.lastOutcome || next) && <div className="mt-0.5 truncate text-xs text-muted">{v.lastOutcome || `Next action at ${next}`}</div>}
+          {line && <div className={cx("mt-0.5 truncate text-xs", v.referredBy.length && canAdd ? "text-accent" : "text-muted")}>{line}</div>}
         </div>
         <Attempts used={v.attempts} max={s.settings.maxAttempts} />
         <StatusBadge status={v.status} />
       </Link>
+      {canAdd && (
+        <button type="button" onClick={() => actions.addToCalls(v.id)} aria-label={`Call ${v.name}`} className={secondaryButton + " mr-4 shrink-0 whitespace-nowrap"}>
+          <PhoneForwarded size={13} aria-hidden="true" /> Call it
+        </button>
+      )}
     </li>
   );
 }
@@ -224,7 +242,8 @@ function Pipeline({ s, run, vendors }: { s: AppState; run: Run; vendors: Vendor[
     ["On the line", vendors.filter((v) => STATUS[v.status].live)],
     ["Waiting", vendors.filter((v) => ["voicemail_left", "callback_scheduled", "retry_scheduled", "waiting_window"].includes(v.status))],
     ["In queue", vendors.filter((v) => v.status === "queued")],
-    ["Done", vendors.filter((v) => isTerminal(v.status) && v.status !== "skipped" && v.status !== "found")],
+    ["Done", vendors.filter((v) => isTerminal(v.status) && v.status !== "skipped" && v.status !== "found" && v.status !== "held")],
+    [`Not called: the target of ${run.target} that can do the job was reached`, vendors.filter((v) => v.status === "held")],
     ["Left out before calling", vendors.filter((v) => v.status === "skipped")],
   ];
   return (
@@ -328,6 +347,34 @@ type Tab = "results" | "pipeline" | "calls";
 const STEPS = ["Search", "Approve", "Calls", "Review"];
 
 /** Where this run is in its four steps, what is happening, and the one thing to do next. */
+/** What the job needs and how the run is steered, in one card. */
+function Brief({ run, set, st }: { run: Run; set: QuestionSet; st: RunStats }) {
+  const needs = set.requirements.filter((r) => r.locked || run.needs.includes(r.id)).map((r) => r.label.charAt(0).toLowerCase() + r.label.slice(1));
+  const limits = [run.maxPrice != null ? `at most ${money(run.maxPrice)} per ${set.unit}` : "", run.maxDays != null ? `ready within ${dayText(run.maxDays)}` : ""].filter(Boolean);
+  const rows: [string, string][] = [
+    ["Job", `${run.job.charAt(0).toUpperCase() + run.job.slice(1)}.`],
+    ["The vendor has to", `${[...needs, ...limits].join("; ").replace(/^./, (c) => c.toUpperCase())}. A firm price and a date are always needed.`],
+    ["Calls", run.target > 0 ? (run.stoppedAt != null ? `Stopped at ${plural(run.target, "vendor")} that can do the job. ${st.held ? `${st.held} not called.` : "Nobody was left to call."}` : `Stop once ${plural(run.target, "vendor")} can do the job.`) : "Everyone on the approved list is called."],
+    ["Ranking", run.priority === "price" ? "Lowest total first." : run.priority === "speed" ? "Soonest first." : "Price and timing together."],
+  ];
+  return (
+    <div className="card rise mb-5">
+      <div className="flex items-center gap-2 px-5 pt-4">
+        <Target size={14} className="text-accent" aria-hidden="true" />
+        <h2 className="eyebrow">What this run is looking for</h2>
+      </div>
+      <dl className="grid grid-cols-1 gap-x-8 px-5 pb-3 pt-1 md:grid-cols-2">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex gap-3 border-b border-line py-2 text-[13px] leading-snug md:[&:nth-last-child(-n+2)]:border-b-0 max-md:last:border-b-0">
+            <dt className="w-28 shrink-0 text-faint">{k}</dt>
+            <dd className="min-w-0 text-ink">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 function RunSteps({ run, st, tab, onReview }: { run: Run; st: RunStats; tab: Tab; onReview: () => void }) {
   const reviewed = run.status === "completed" && st.results > 0 && st.needsCheck === 0 && st.approvedRows >= st.results;
   const at = run.status === "draft" ? 1 : run.status === "completed" ? (reviewed ? 4 : 3) : 2;
@@ -337,12 +384,12 @@ function RunSteps({ run, st, tab, onReview }: { run: Run; st: RunStats; tab: Tab
       : run.status === "paused"
         ? "Paused. Calls on the line finish, and no new call starts."
         : run.status === "running"
-          ? `${st.live} on the line, ${st.waiting} waiting, ${st.done} of ${st.approved} done. The table fills as calls finish.`
+          ? `${st.live} on the line, ${st.waiting} waiting, ${st.done} of ${st.approved} done. ${st.qualified} can do the job so far${run.target > 0 && run.stoppedAt == null ? `, and the calls stop at ${run.target}` : ""}.`
           : reviewed
             ? "Every row is approved. Export the table when you need it."
             : st.needsCheck
-              ? `Calls are finished. ${plural(st.needsCheck, "row")} to check, ${st.approvedRows} of ${st.results} approved.`
-              : `Calls are finished. ${st.approvedRows} of ${st.results} rows approved.`;
+              ? `Calls are finished: ${st.qualified} can do the job. ${plural(st.needsCheck, "row")} to check, ${st.approvedRows} of ${st.results} approved.`
+              : `Calls are finished: ${st.qualified} can do the job. ${st.approvedRows} of ${st.results} rows approved.`;
   return (
     <div className="card rise mb-5 flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3.5">
       <ol className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:gap-x-0" aria-label="Steps of this run">
@@ -384,7 +431,7 @@ export function RunView({ id }: { id: string }) {
     );
   const set = getSet(run.setId);
   const vendors = s.vendors.filter((v) => v.runId === run.id);
-  const st = runStats(s, run, set.fields.map((f) => f.id));
+  const st = runStats(s, run, set);
   const tab: Tab = picked ?? (run.status === "completed" ? "results" : "pipeline");
 
   return (
@@ -415,7 +462,6 @@ export function RunView({ id }: { id: string }) {
               </span>
             )}
           </p>
-          <p className="mt-2 max-w-3xl text-[13px] text-faint">The job: {run.job}.</p>
         </div>
         {(run.status === "running" || run.status === "paused") && (
           <button type="button" onClick={() => actions.pauseRun(run.id, run.status === "running")} className={run.status === "paused" ? primaryButton : secondaryButton + " !min-h-10 !px-4 !text-sm"}>
@@ -426,6 +472,7 @@ export function RunView({ id }: { id: string }) {
       </header>
 
       <RunSteps run={run} st={st} tab={tab} onReview={() => setPicked("results")} />
+      <Brief run={run} set={set} st={st} />
 
       {run.status === "draft" ? (
         <Approval s={s} run={run} vendors={vendors} />
@@ -434,8 +481,8 @@ export function RunView({ id }: { id: string }) {
           <div className="rise mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
             <Kpi label="Approved" value={st.approved} hint={`${st.done} done`} help="Vendors a person approved for calling." />
             <Kpi label="Reached" value={st.reached} hint={st.approved ? `${Math.round((st.reached / st.approved) * 100)}% of approved` : ""} help="Vendors where a person picked up and talked." />
-            <Kpi label="With answers" value={st.results} tone="accent" hint={`${st.answered} complete`} help="Vendors with answers to review: complete, partial or not a fit." />
-            <Kpi label="Waiting" value={st.waiting} hint={st.live ? `${st.live} on the line` : "none on the line"} help="Vendors with a retry, a booked callback or a voicemail still open." />
+            <Kpi label="Can do the job" value={st.qualified} tone="accent" hint={`of ${st.results} with answers`} help="Vendors whose answers meet everything this run asks for, with a firm price and a date." />
+            <Kpi label="Waiting" value={st.waiting} hint={st.held ? `${st.held} not needed` : st.live ? `${st.live} on the line` : "none on the line"} help="Vendors with a retry, a booked callback or a voicemail still open. Not needed: held because enough vendors already can do the job." />
             <Kpi label="Calls" value={st.calls} hint={`${Math.round(st.minutes)} min, about ${cost(st.cost)}`} help="Calls on this run, minutes on the line and the estimated cost. The demo makes no real calls." className="col-span-2 lg:col-span-1" />
           </div>
           <div className="rise mb-4">

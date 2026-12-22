@@ -2,27 +2,25 @@
 
 import { Activity as ActivityIcon, ArrowRight, FastForward, ListChecks, PhoneCall, Plus, Undo2 } from "lucide-react";
 import Link from "next/link";
-import { LineCard, StatusBadge } from "@/components/bits";
+import { LineCard } from "@/components/bits";
+import { VerdictPill } from "@/components/fit";
 import { PageSkeleton } from "@/components/shell";
 import { Card, CardHeader, Empty, IntroStat, PageIntro, Pill, Ring, cx, secondaryButton } from "@/components/ui";
-import { hasResult, isLive, nextEventAt } from "@/lib/engine";
-import { ago, plural } from "@/lib/fmt";
+import { isLive, nextEventAt } from "@/lib/engine";
+import { ago, money, plural } from "@/lib/fmt";
 import { getSet } from "@/lib/question-sets";
 import { formatWhen } from "@/lib/rules";
 import { actions, useApp } from "@/lib/store";
-import type { AppState, Vendor } from "@/lib/types";
-import { bestPrice, runStats, soonest } from "@/lib/view";
+import type { AppState } from "@/lib/types";
+import { runStats } from "@/lib/view";
 
 const TONE_DOT = { good: "bg-good", warn: "bg-warn", bad: "bg-bad", neutral: "bg-faint", accent: "bg-accent" } as const;
-
-/** A vendor's price for sorting. No clear number sorts last. */
-const price = (v: Vendor) => (typeof v.answers.price?.value === "number" ? v.answers.price.value : Number.MAX_SAFE_INTEGER);
 
 /** The four steps of the work, each with what is in it right now and a link to where it happens. */
 function Flow({ s }: { s: AppState }) {
   const stats = (id: string) => {
     const run = s.runs.find((r) => r.id === id)!;
-    return runStats(s, run, getSet(run.setId).fields.map((f) => f.id));
+    return runStats(s, run, getSet(run.setId));
   };
   const draft = s.runs.find((r) => r.status === "draft");
   const calling = s.runs.find((r) => r.status === "running" || r.status === "paused");
@@ -41,13 +39,13 @@ function Flow({ s }: { s: AppState }) {
     },
     {
       title: "Calls",
-      text: calling && c ? (calling.status === "paused" ? `${calling.name} is paused.` : `${c.live} on the line, ${c.waiting} waiting, ${c.done} of ${c.approved} done.`) : "No run is calling.",
+      text: calling && c ? (calling.status === "paused" ? `${calling.name} is paused.` : `${c.live} on the line, ${c.waiting} waiting, ${c.done} of ${c.approved} done. ${c.qualified} can do the job.`) : "No run is calling.",
       href: calling ? `/runs/${calling.id}` : undefined,
       live: calling?.status === "running",
     },
     {
       title: "Review",
-      text: review && rv ? (rv.needsCheck ? `${plural(rv.needsCheck, "row")} to check in ${review.name}.` : `${review.name}: ${rv.approvedRows} of ${rv.results} approved.`) : "No finished run yet.",
+      text: review && rv ? (rv.needsCheck ? `${review.name}: ${rv.qualified} can do the job, ${plural(rv.needsCheck, "row")} to check.` : `${review.name}: ${rv.approvedRows} of ${rv.results} approved.`) : "No finished run yet.",
       href: review ? `/runs/${review.id}` : undefined,
       todo: Boolean(rv?.needsCheck),
     },
@@ -93,16 +91,13 @@ export function Overview() {
   const active = s.runs.find((r) => r.status === "running" || r.status === "paused") ?? waitingList ?? s.runs[0];
   const reviewRun = s.runs.find((r) => r.status === "completed");
   const openCallbacks = s.callbacks.filter((c) => c.status === "open");
-  const allFields = (runId: string) => getSet(s.runs.find((r) => r.id === runId)!.setId).fields.map((f) => f.id);
-  const totals = s.runs.map((r) => runStats(s, r, allFields(r.id)));
+  const totals = s.runs.map((r) => runStats(s, r, getSet(r.setId)));
   const sum = (k: "reached" | "results" | "needsCheck") => totals.reduce((n, t) => n + t[k], 0);
   const next = nextEventAt(s);
 
-  const a = active ? runStats(s, active, allFields(active.id)) : null;
-  const reviewVendors = reviewRun ? s.vendors.filter((v) => v.runId === reviewRun.id) : [];
-  const low = bestPrice(reviewVendors);
-  const soon = soonest(reviewVendors);
-  const r = reviewRun ? runStats(s, reviewRun, allFields(reviewRun.id)) : null;
+  const a = active ? runStats(s, active, getSet(active.setId)) : null;
+  const r = reviewRun ? runStats(s, reviewRun, getSet(reviewRun.setId)) : null;
+  const top = r?.board.shortlist[0];
 
   return (
     <>
@@ -183,14 +178,19 @@ export function Overview() {
             <>
               <div className="grid grid-cols-3 gap-2 px-5 pb-4">
                 <div className="rounded-xl border border-line bg-surface-2/60 px-3 py-3">
-                  <div className="text-xs text-muted">Lowest price</div>
-                  <div className="display mt-1 text-2xl leading-none text-ink">{low ? low.answers.price.display : "—"}</div>
-                  <div className="mt-1.5 truncate text-[11px] text-faint">{low?.name ?? "No clear price yet"}</div>
+                  <div className="text-xs text-muted">Best fit</div>
+                  <div className="display mt-1 text-2xl leading-none text-ink">{top?.quote ? money(top.quote.total) : "—"}</div>
+                  <div className="mt-1.5 truncate text-[11px] text-faint">{top ? `${top.vendor.name}, for ${reviewRun.qty}` : "Nobody meets everything yet"}</div>
                 </div>
                 <div className="rounded-xl border border-line bg-surface-2/60 px-3 py-3">
-                  <div className="text-xs text-muted">Soonest start</div>
-                  <div className="display mt-1 truncate text-2xl leading-none text-ink">{soon ? (soon.answers.availability ?? soon.answers.lead).display : "—"}</div>
-                  <div className="mt-1.5 truncate text-[11px] text-faint">{soon?.name ?? "No date yet"}</div>
+                  <div className="text-xs text-muted">Can do the job</div>
+                  <div className="display mt-1 text-2xl leading-none text-ink">
+                    {r.qualified}
+                    <span className="ml-1 font-sans text-sm text-muted">of {r.results}</span>
+                  </div>
+                  <div className="mt-1.5 truncate text-[11px] text-faint">
+                    {r.board.counts.open} to settle, {r.board.counts.out} ruled out
+                  </div>
                 </div>
                 <div className="rounded-xl border border-line bg-surface-2/60 px-3 py-3">
                   <div className="text-xs text-muted">Reviewed</div>
@@ -202,20 +202,17 @@ export function Overview() {
                 </div>
               </div>
               <ul className="border-t border-line">
-                {reviewVendors
-                  .filter(hasResult)
-                  .sort((x, y) => price(x) - price(y))
-                  .slice(0, 4)
-                  .map((v) => (
-                    <li key={v.id} className="border-b border-line last:border-b-0">
-                      <Link href={`/vendors/${v.id}`} className="flex min-h-12 items-center gap-3 px-5 py-2 text-[13px] transition-colors hover:bg-surface-2/60">
-                        <span className="min-w-0 flex-1 truncate text-ink">{v.name}</span>
-                        <span className="num hidden w-28 shrink-0 text-right text-muted sm:block">{v.answers.price?.display ?? "No price"}</span>
-                        <span className="hidden w-40 shrink-0 truncate text-right text-faint md:block">{(v.answers.availability ?? v.answers.lead)?.display ?? ""}</span>
-                        {v.review === "approved" ? <Pill tone="good">Approved</Pill> : v.review === "flagged" ? <Pill tone="warn">Flagged</Pill> : <StatusBadge status={v.status} />}
-                      </Link>
-                    </li>
-                  ))}
+                {r.board.rows.slice(0, 4).map(({ vendor: v, quote: q, rank, a: fit }) => (
+                  <li key={v.id} className="border-b border-line last:border-b-0">
+                    <Link href={`/vendors/${v.id}`} className="flex min-h-12 items-center gap-3 px-5 py-2 text-[13px] transition-colors hover:bg-surface-2/60">
+                      <span className="num w-4 shrink-0 text-center text-xs text-faint">{rank ?? ""}</span>
+                      <span className="min-w-0 flex-1 truncate text-ink">{v.name}</span>
+                      <span className="num hidden w-24 shrink-0 text-right text-muted sm:block">{q ? money(q.total) : "No price"}</span>
+                      <span className="hidden w-56 shrink-0 truncate text-right text-xs text-faint md:block">{fit.reason}</span>
+                      {v.review === "approved" ? <Pill tone="good">Approved</Pill> : <VerdictPill verdict={fit.verdict} />}
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </>
           ) : (
