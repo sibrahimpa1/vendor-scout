@@ -40,7 +40,7 @@ function intro(a: Args, short = false): string {
   const who = `this is ${s.agentName}${s.discloseAi ? ", an AI assistant" : ""} calling for ${co(s)}`;
   const rec = s.recordingNotice ? " This call may be recorded." : "";
   if (short) return `Hi, ${who}.${rec}`;
-  return `Hi, ${who}.${rec} We have a job coming up: ${run.job}. Do you have two minutes for a few questions?`;
+  return `Hi, ${who}.${rec} ${a.set.lead}: ${run.job}. Do you have two minutes for a few questions?`;
 }
 
 /** The question-and-answer part. `skip` leaves a field unanswered (the vendor cannot say). */
@@ -50,10 +50,10 @@ function qa(a: Args, turns: Turn[], opts: { stopAfterNo?: string; unknown?: stri
   for (const f of set.fields) {
     const t = v.sim.truth[f.id];
     if (!t) continue;
-    turns.push(agent(fill(f.question, { qty: a.run.qty })));
+    turns.push(agent(fill(f.question, { qty: a.run.qty, city: a.run.location.city })));
     if (opts.unknown === f.id) {
-      turns.push(vendor("I can't quote that off the top of my head. I'd need the VIN to look up the exact glass. Email it over and I'll send a number back."));
-      turns.push(agent("Understood. Our team will email the VIN today."));
+      turns.push(vendor(`I can't quote that off the top of my head. I'd need ${set.priceNeeds.what} ${set.priceNeeds.why}. Email it over and I'll send a number back.`));
+      turns.push(agent(`Understood. Our team will email ${set.priceNeeds.what} today.`));
       continue;
     }
     turns.push(vendor(t.say, [{ field: f.id, value: t.value, display: t.display, confidence: t.confidence }]));
@@ -79,8 +79,8 @@ function closeFull(a: Args, turns: Turn[], answered: string[]) {
 function summaryOf(a: Args, answered: string[]): string {
   const t = a.vendor.sim.truth;
   const bits: string[] = [];
-  if (answered.includes("price")) bits.push(`${t.price.display} per unit`);
-  if (answered.includes("availability")) bits.push(`start: ${t.availability.display.toLowerCase()}`);
+  if (answered.includes("price")) bits.push(`${t.price.display} per ${a.set.unit}`);
+  if (answered.includes("availability")) bits.push(`${a.set.id === "partner" ? "notice" : "start"}: ${t.availability.display.toLowerCase()}`);
   if (answered.includes("stock")) bits.push(`stock: ${t.stock.display.toLowerCase()}`);
   if (answered.includes("lead") && t.lead.value !== 0) bits.push(`rest in ${t.lead.display}`);
   return bits.join(", ");
@@ -90,8 +90,8 @@ function summaryOf(a: Args, answered: string[]): string {
 function fullCall(a: Args, turns: Turn[], unknown?: string): Script {
   const { answered } = qa(a, turns, { unknown });
   if (unknown) {
-    turns.push(agent(`Thanks. I have the rest. Someone from ${co(a.settings)} will send that VIN over. Have a good day.`));
-    return { turns, outcome: "partial", summary: `Answered ${answered.length} of ${a.set.fields.length}. Price is missing: wants the VIN by email before quoting.`, after: {} };
+    turns.push(agent(`Thanks. I have the rest. Someone from ${co(a.settings)} will send ${a.set.priceNeeds.what} over. Have a good day.`));
+    return { turns, outcome: "partial", summary: `Answered ${answered.length} of ${a.set.fields.length}. Price is missing: wants ${a.set.priceNeeds.what} by email before quoting.`, after: {} };
   }
   closeFull(a, turns, answered);
   return { turns, outcome: "completed", summary: `All ${answered.length} answers collected. ${summaryOf(a, answered)}.`, after: {} };
@@ -130,7 +130,7 @@ export function buildScript(a: Args): Script {
     turns.push(vendor("Yeah, hold on."));
     turns.push(system("On hold", 14));
     turns.push(vendor(`This is ${contactFirst}.`));
-    turns.push(agent(`Thanks for taking the call, ${contactFirst}. We have a job coming up: ${a.run.job}. A few quick questions.`));
+    turns.push(agent(`Thanks for taking the call, ${contactFirst}. ${a.set.lead}: ${a.run.job}. A few quick questions.`));
     turns.push(vendor("Go ahead."));
     return fullCall(a, turns);
   }
@@ -161,7 +161,7 @@ export function buildScript(a: Args): Script {
       return { turns, outcome: "no_answer", summary: "Voicemail again. No second message left.", after: {} };
     }
     turns.push(system("Rang 5 times. Voicemail greeting detected.", 24));
-    turns.push(agent(`Hello, this is ${s.agentName}${s.discloseAi ? ", an AI assistant" : ""} calling for ${co(s)} about a job: ${a.run.job}. We'd like your availability and pricing. Please call us back at ${s.callbackNumber} and mention reference ${v.ref}. Again, ${s.callbackNumber}, reference ${v.ref}. Thank you.`));
+    turns.push(agent(`Hello, this is ${s.agentName}${s.discloseAi ? ", an AI assistant" : ""} calling for ${co(s)} about ${a.set.id === "partner" ? "subcontract work" : "a job"}: ${a.run.job}. We'd like your availability and pricing. Please call us back at ${s.callbackNumber} and mention reference ${v.ref}. Again, ${s.callbackNumber}, reference ${v.ref}. Thank you.`));
     // Some vendors ring back, between ten and forty minutes after the first message.
     const inboundAt = attempt === 1 && v.sim.reachable ? a.clock + between(rng, 10, 40) * 60_000 : null;
     return { turns, outcome: "voicemail", summary: `Voicemail left with reference ${v.ref}.`, after: { inboundAt } };
@@ -206,7 +206,7 @@ export function buildScript(a: Args): Script {
     turns.push(vendor(`You'll want ${contactFirst} for that. Let me transfer you.`));
     turns.push(system("Transferred. On hold.", 16));
     turns.push(vendor(`This is ${contactFirst}.`));
-    turns.push(agent(`Hi ${contactFirst}. ${intro(a, true).replace(/^Hi, t/, "T")} We have a job coming up: ${a.run.job}. A few quick questions.`));
+    turns.push(agent(`Hi ${contactFirst}. ${intro(a, true).replace(/^Hi, t/, "T")} ${a.set.lead}: ${a.run.job}. A few quick questions.`));
     turns.push(vendor("Okay, shoot."));
     return fullCall(a, turns);
   }

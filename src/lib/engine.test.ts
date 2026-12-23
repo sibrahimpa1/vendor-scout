@@ -199,9 +199,10 @@ describe("the seeded demo", () => {
     expect(Math.round(t.hour * 60)).toBe(8 * 60 + 35);
   });
 
-  it("has one finished run to review and one run with live calls", () => {
+  it("has two finished runs to review and one run with live calls", () => {
     const s = buildSeed(TUE_10_ET);
-    expect(s.runs.map((r) => r.status).sort()).toEqual(["completed", "running"]);
+    expect(s.runs.map((r) => r.status).sort()).toEqual(["completed", "completed", "running"]);
+    expect(s.runs.map((r) => r.setId).sort()).toEqual(["installer", "partner", "supplier"]);
     expect(s.calls.some(isLive)).toBe(true);
     expect(s.vendors.some((v) => v.review === "approved")).toBe(true);
     expect(JSON.parse(JSON.stringify(s))).toEqual(s);

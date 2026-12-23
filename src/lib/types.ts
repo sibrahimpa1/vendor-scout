@@ -31,7 +31,13 @@ export type Priority = "balanced" | "price" | "speed";
 export interface QuestionSet {
   id: string;
   name: string;
+  /** Start of a run's name, before the city, e.g. "Installer quotes". */
+  runName: string;
   description: string;
+  /** How the agent leads into the job on a call, e.g. "We have a job coming up". */
+  lead: string;
+  /** What a vendor asks for before it will name a price, e.g. "the VIN", and why. */
+  priceNeeds: { what: string; why: string };
   /** One unit of the job, e.g. "windshield". */
   unit: string;
   requirements: Requirement[];

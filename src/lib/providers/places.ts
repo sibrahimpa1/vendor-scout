@@ -3,7 +3,7 @@
 // Asking for a phone number makes this the Enterprise SKU: 1,000 free calls a month, then $35 per 1,000.
 
 const URL = "https://places.googleapis.com/v1/places:searchText";
-const FIELDS = ["id", "displayName", "formattedAddress", "nationalPhoneNumber", "rating", "userRatingCount", "regularOpeningHours", "businessStatus", "location", "websiteUri", "primaryType"];
+const FIELDS = ["id", "displayName", "formattedAddress", "nationalPhoneNumber", "rating", "userRatingCount", "regularOpeningHours", "businessStatus", "location", "websiteUri", "primaryType", "types"];
 const FIELD_MASK = [...FIELDS.map((f) => `places.${f}`), "nextPageToken"].join(",");
 
 export interface PlaceVendor {
@@ -18,6 +18,8 @@ export interface PlaceVendor {
   lat: number | null;
   lng: number | null;
   type: string | null;
+  /** Every category Google files the listing under. */
+  types: string[];
 }
 
 export interface PlaceSearch {
@@ -40,6 +42,7 @@ interface RawPlace {
   location?: { latitude?: number; longitude?: number };
   websiteUri?: string;
   primaryType?: string;
+  types?: string[];
 }
 
 const digits = (s: string) => s.replace(/\D/g, "").slice(-10);
@@ -73,6 +76,7 @@ export function cleanPlaces(raw: RawPlace[]): PlaceSearch {
       lat: p.location?.latitude ?? null,
       lng: p.location?.longitude ?? null,
       type: p.primaryType ?? null,
+      types: Array.isArray(p.types) ? p.types.filter((t) => typeof t === "string").slice(0, 12) : [],
     };
     const had = seen.get(key);
     if (had) {

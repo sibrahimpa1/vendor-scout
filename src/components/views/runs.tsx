@@ -356,7 +356,7 @@ export function NewRun() {
                 <li key={f.id} className="flex gap-2.5 text-[13px] leading-snug">
                   <span className="num mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">{i + 1}</span>
                   <span className="min-w-0">
-                    <span className="text-ink">{fill(f.question, { qty: units ?? 1 })}</span>
+                    <span className="text-ink">{fill(f.question, { qty: units ?? 1, city: location?.city ?? "the city" })}</span>
                     <span className="block text-xs text-faint">Column: {f.label}</span>
                   </span>
                 </li>

@@ -84,6 +84,48 @@ function truthFor(setId: string, rng: Rng, contact: string, email: string, qty: 
     return t;
   }
 
+  if (setId === "partner") {
+    t.commercial = { value: true, display: "Yes", say: pick(rng, ["Yes, fleet trucks are most of what we do.", "We do. Freightliner, Volvo, Mack, box trucks.", "Yeah, we do fleet work every week."]), confidence: sure() };
+    const crews = between(rng, 1, 3);
+    t.mobile =
+      rng() < 0.88
+        ? { value: true, display: `Yes, ${crews} mobile crew${crews === 1 ? "" : "s"}`, say: crews === 1 ? "Yes, one mobile truck." : `Yes, we run ${countWord(crews)} mobile trucks.`, confidence: sure() }
+        : { value: false, display: "No, in shop only", say: "No, everything comes to our bay. We don't run mobile.", confidence: sure() };
+    const reach = pick(rng, [25, 30, 40, 50, 60]);
+    t.area = { value: `Within ${reach} mi`, display: `Within ${reach} mi`, say: `We go about ${reach} miles out.`, confidence: sure() };
+    const labor = between(rng, 12, 22) * 10 + pick(rng, [0, 5]);
+    t.price =
+      rng() < 0.2
+        ? { value: labor, display: `${money(labor - 15)} to ${money(labor + 15)}`, say: `Labor would be somewhere between ${labor - 15} and ${labor + 15} a truck. Depends on the cab.`, confidence: 0.56 }
+        : { value: labor, display: money(labor), say: pick(rng, [`${labor} a truck for labor when you bring the glass.`, `Labor only, I'd do ${labor} an install.`]), confidence: sure() };
+    const notice = weighted(rng, [[1, 4], [2, 4], [3, 2], [5, 1]] as const);
+    t.availability = { value: notice, display: notice === 1 ? "1 working day" : `${notice} working days`, say: notice === 1 ? "A day's notice is enough." : `We'd need about ${notice} working days of notice.`, confidence: sure() };
+    const room = pick(rng, [
+      ["Up to 4 a week", "We could take three or four a week."],
+      ["Up to 8 a week", "Eight a week is no problem."],
+      ["10 or more a week", "Ten a week, more if you give us a heads-up."],
+    ] as const);
+    t.capacity = { value: room[0], display: room[0], say: room[1], confidence: sure() };
+    const cover = weighted(rng, [
+      [["$1M general liability, certificate on request", "We carry a million in general liability. I can send the certificate."], 5],
+      [["$2M general liability, certificate same day", "Two million general liability. I can email the certificate today."], 3],
+      [["Insured, no certificate available", "We're insured, but I don't have a certificate I can send you."], 1.2],
+    ] as const);
+    t.insurance = { value: cover[0], display: cover[0], say: cover[1], confidence: sure() };
+    t.w9 =
+      rng() < 0.9
+        ? { value: true, display: "Yes", say: "Sure, I can send a W-9.", confidence: sure() }
+        : { value: false, display: "No, not before a contract", say: "Not until there's a contract in place.", confidence: sure() };
+    const backing = pick(rng, [
+      ["Lifetime on workmanship and leaks", "Lifetime on workmanship and leaks."],
+      ["12 months", "Twelve months on the install."],
+      ["90 days", "Ninety days."],
+    ] as const);
+    t.warranty = { value: backing[0], display: backing[0], say: backing[1], confidence: sure() };
+    t.contact = contactTruth;
+    return t;
+  }
+
   const commercial = true;
   t.commercial = { value: commercial, display: "Yes", say: pick(rng, ["Yeah, we do trucks. Freightliner, Kenworth, Pete, all of them.", "Yes, heavy trucks are about half of what we do.", "We do. Class 8, buses, equipment cabs."]), confidence: sure() };
   const mobile = rng() < 0.85;

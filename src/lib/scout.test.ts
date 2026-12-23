@@ -424,3 +424,85 @@ describe("the seeded demo", () => {
     expect(board(vendors, done, getSet(done.setId)).rows.find((r) => r.vendor.id === low.vendor.id)!.low).toBe(false);
   });
 });
+
+describe("the partner set", () => {
+  const partner = getSet("partner");
+  const columbus = METROS.find((m) => m.city === "Columbus" && m.state === "GA")!;
+  const OK: Record<string, Answer> = {
+    commercial: say("Yes", true),
+    mobile: say("Yes, 2 mobile crews", true),
+    price: say("$165", 165),
+    availability: say("2 working days", 2),
+    insurance: say("$1M general liability, certificate on request", "$1M general liability, certificate on request"),
+    w9: say("Yes", true),
+  };
+
+  it("needs the certificate and the W-9, not just a price", () => {
+    const { run, vendors } = fixture("partner", { location: columbus, qty: 8 });
+    const check = (answers: Record<string, Answer>) => assess({ ...vendors[0], answers }, run, partner, priceStats([]));
+    expect(check(OK).verdict).toBe("qualified");
+    expect(check({ ...OK, insurance: say("Insured, no certificate available", "x") })).toMatchObject({ verdict: "out", reason: expect.stringContaining("Insurance") });
+    expect(check({ ...OK, w9: say("No, not before a contract", false) })).toMatchObject({ verdict: "out", reason: expect.stringContaining("W-9") });
+    expect(check(Object.fromEntries(Object.entries(OK).filter(([id]) => id !== "w9"))).verdict).toBe("open");
+  });
+
+  it("prices a month of installs and names the run and the job for a new market", () => {
+    const { run, vendors } = fixture("partner", { location: columbus, qty: 8 });
+    expect(run.name).toBe("Partner search, Columbus");
+    expect(run.job).toBe("windshield installs on fleet trucks around Columbus, about eight a month, with our glass");
+    expect(quote({ ...vendors[0], answers: OK }, run)?.total).toBe(165 * 8);
+    expect(fill(partner.fields[2].question, { qty: 8, city: "Columbus" })).toBe("How far from Columbus do your crews travel?");
+  });
+
+  it("runs to the end with every field of the set answered by someone, and asks for a work order, not a VIN", () => {
+    const { s, run } = fixture("partner", { location: columbus, qty: 8 });
+    launchRun(s, run.id);
+    runToEnd(s, run.id);
+    const mine = s.vendors.filter((v) => v.runId === run.id);
+    expect(mine.every((v) => isTerminal(v.status))).toBe(true);
+    const done = mine.filter((v) => v.status === "completed");
+    expect(done.length).toBeGreaterThan(2);
+    for (const v of done) expect(Object.keys(v.answers).sort()).toEqual(partner.fields.map((f) => f.id).sort());
+    const b = board(mine, run, partner);
+    expect(b.shortlist.length).toBeGreaterThan(0);
+    expect(b.shortlist[0].reasons.join(" ")).toMatch(/notice/);
+    const said = s.calls.filter((c) => c.runId === run.id).flatMap((c) => c.turns.map((t) => t.text)).join(" ");
+    expect(said).toContain("We are looking for installers to subcontract fleet work to");
+    expect(said).not.toMatch(/VIN|job coming up/);
+    expect(mine.filter((v) => v.status === "partial").every((v) => v.note?.includes("a sample work order"))).toBe(true);
+  });
+});
+
+describe("the summary of a run", () => {
+  it("says who can do the job, lists everyone called once, and reads the same in the email", async () => {
+    const { summarize } = await import("./summary");
+    const { runStats } = await import("./view");
+    const s = buildSeed(TUE_10_ET);
+    for (const run of s.runs.filter((r) => r.status === "completed")) {
+      const set = getSet(run.setId);
+      const st = runStats(s, run, set);
+      const sum = summarize(s, run, set, st);
+      expect(sum.headline).toBe(`${st.qualified} vendors can do the job as asked`);
+      expect(sum.picks.length).toBeGreaterThan(0);
+      // Every vendor that was dialled is in exactly one place.
+      const called = s.vendors.filter((v) => v.runId === run.id && v.attempts > 0).map((v) => v.id).sort();
+      const listed = [...st.board.rows.filter((r) => r.a.verdict === "qualified").map((r) => r.vendor.id), ...sum.open.map((o) => o.vendor.id), ...sum.out.flatMap((g) => g.rows.map((x) => x.vendor.id)), ...sum.unreached.map((u) => u.vendor.id)].sort();
+      expect(listed).toEqual(called);
+      expect(sum.email.subject).toContain(run.name);
+      for (const r of sum.picks) expect(sum.email.body).toContain(`${r.rank}. ${r.vendor.name}: `);
+      for (const step of sum.steps) expect(sum.email.body).toContain(step.text);
+      expect(sum.email.body).not.toMatch(/undefined|null|NaN|\.\./);
+    }
+  });
+
+  it("does not call a run finished, or a vendor confirmed, before it is", async () => {
+    const { summarize } = await import("./summary");
+    const { runStats } = await import("./view");
+    const { s, run } = fixture();
+    launchRun(s, run.id);
+    const sum = summarize(s, run, installer, runStats(s, run, installer));
+    expect(sum.headline).toBe("No answers yet");
+    expect(sum.picks).toEqual([]);
+    expect(sum.email.body).not.toContain("Best three");
+  });
+});

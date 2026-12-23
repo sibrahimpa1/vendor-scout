@@ -17,6 +17,7 @@ import type { AppState, QuestionSet, Run, Vendor } from "@/lib/types";
 import { COST_PER_MIN, STATUS, callSeconds, runStats, type RunStats } from "@/lib/view";
 import { ResultsTable } from "./results";
 import { RunStatusPill } from "./runs";
+import { RunSummary } from "./summary";
 
 const TONE_FILL = { good: "var(--good)", warn: "var(--warn)", bad: "var(--bad)", neutral: "var(--faint)", accent: "var(--accent)" } as const;
 
@@ -347,7 +348,7 @@ function CallLog({ s, run }: { s: AppState; run: Run }) {
   );
 }
 
-type Tab = "results" | "pipeline" | "calls";
+type Tab = "summary" | "results" | "pipeline" | "calls";
 
 const STEPS = ["Search", "Approve", "Calls", "Review"];
 
@@ -449,7 +450,7 @@ export function RunView({ id }: { id: string }) {
   const set = getSet(run.setId);
   const vendors = s.vendors.filter((v) => v.runId === run.id);
   const st = runStats(s, run, set);
-  const tab: Tab = picked ?? (run.status === "completed" ? "results" : "pipeline");
+  const tab: Tab = picked ?? (run.status === "completed" ? "summary" : "pipeline");
 
   return (
     <>
@@ -503,6 +504,7 @@ export function RunView({ id }: { id: string }) {
               value={tab}
               onChange={setPicked}
               options={[
+                { value: "summary", label: "Summary" },
                 { value: "pipeline", label: "Progress", count: st.waiting + st.live },
                 { value: "results", label: "Review table", count: st.results },
                 { value: "calls", label: "Call log", count: st.calls },
@@ -512,6 +514,7 @@ export function RunView({ id }: { id: string }) {
               {st.approved} approved, {st.reached} reached, {plural(st.calls, "call")}, {Math.round(st.minutes)} min, about {cost(st.cost)}
             </p>
           </div>
+          {tab === "summary" && <RunSummary s={s} run={run} set={set} st={st} />}
           {tab === "pipeline" && <Pipeline s={s} run={run} vendors={vendors} />}
           {tab === "results" && <ResultsTable s={s} run={run} set={set} />}
           {tab === "calls" && <CallLog s={s} run={run} />}

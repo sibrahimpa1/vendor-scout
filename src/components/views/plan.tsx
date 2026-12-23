@@ -1,9 +1,10 @@
-import { ArrowRight, CalendarRange, CircleDollarSign, ClipboardCheck, Handshake, Layers, ListChecks, PhoneCall, PhoneIncoming, Rocket, Search, ShieldCheck, TableProperties, UserCheck, Wrench } from "lucide-react";
+import { ArrowRight, CalendarRange, CircleDollarSign, ClipboardCheck, Handshake, Hourglass, Layers, ListChecks, PhoneCall, PhoneIncoming, Rocket, Search, ShieldCheck, TableProperties, UserCheck, Wrench } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Card, CardHeader, IntroStat, PageIntro, Pill, Td, Th, cx, primaryButton } from "@/components/ui";
 import { money } from "@/lib/fmt";
-import { AUTHOR, BUILD_COST, BUILD_HOURS, BUILD_RANGE, DEMO_VS_LIVE, GUARDRAILS, HOURLY_RATE, NEEDS, NEXT_USES, PER_MINUTE, PHASES, PRICES_CHECKED, TOOLS, UNIT, monthCost } from "@/lib/plan";
+import { AUTHOR, BUILD_COST, BUILD_HOURS, BUILD_RANGE, DEMO_VS_LIVE, GUARDRAILS, HAND, HOURLY_RATE, NEEDS, NEXT_USES, PER_MINUTE, PHASES, PRICES_CHECKED, TOOLS, UNIT, monthCost, runCost, saving } from "@/lib/plan";
+import { Payback } from "@/components/payback";
 
 const FLOW: { icon: ReactNode; title: string; who: "Agent" | "Person"; text: string }[] = [
   { icon: <Search />, title: "Search", who: "Agent", text: "Finds vendors near a US location, merges duplicates, scores the match." },
@@ -13,12 +14,19 @@ const FLOW: { icon: ReactNode; title: string; who: "Agent" | "Person"; text: str
   { icon: <TableProperties />, title: "Review", who: "Person", text: "A ranked shortlist and one table. Each value links to the vendor's own words." },
 ];
 
+/** "72 min" under two hours, "83 h" above. */
+const hours = (h: number) => (h < 2 ? `${Math.round(h * 60)} min` : `${Math.round(h)} h`);
 const cents = (n: number) => `${(n * 100).toFixed(n * 100 < 1 ? 2 : 1).replace(/\.0$/, "")}¢`;
 
 export function Plan() {
   const company = (process.env.NEXT_PUBLIC_COMPANY_NAME || "your company").replace(/\.$/, "");
   const pilot = monthCost(300);
   const regular = monthCost(1000, true);
+  const back = [
+    { label: "One run", v: saving(12, runCost(12)) },
+    { label: "Pilot month", v: saving(pilot.vendors, pilot.total) },
+    { label: "Regular month", v: saving(regular.vendors, regular.total) },
+  ];
   const weeks = PHASES.length - 1;
   const start = PHASES.reduce<number[]>((acc, p, i) => [...acc, (acc[i - 1] ?? 0) + (PHASES[i - 1]?.hours ?? 0)], []);
 
@@ -179,7 +187,7 @@ export function Plan() {
                 ))}
               </dl>
               <p className="mt-3 border-t border-line pt-3 text-xs leading-snug text-faint">
-                About {m.calls.toLocaleString("en-US")} calls and {m.minutes.toLocaleString("en-US")} minutes: {cents(m.perVendor)} a vendor. By hand, roughly {Math.round(m.handHours)} hours on the phone.
+                About {m.calls.toLocaleString("en-US")} calls and {m.minutes.toLocaleString("en-US")} minutes: {cents(m.perVendor)} a vendor.
               </p>
             </div>
           ))}
@@ -220,6 +228,53 @@ export function Plan() {
         </div>
         <p className="border-t border-line px-5 py-3 text-xs leading-snug text-faint">
           Estimates from list prices, at {UNIT.callsPerVendor} calls a vendor and {UNIT.minutesPerCall} minutes a call, as in the demo runs. The pilot month uses the free database plan, and the regular month the paid one. The model cost during the call is my estimate: ElevenLabs bills it separately, by token, and the rate depends on the model chosen. The pilot gives the real numbers.
+        </p>
+      </Card>
+
+      {/* What it gives back */}
+      <Card className="rise mt-4">
+        <CardHeader title="What it gives back" icon={<Hourglass />} eyebrow="A person's time on the phone, against what the services cost" />
+        <div className="overflow-x-auto border-t border-line">
+          <table className="w-full min-w-[680px] text-[13px]">
+            <thead>
+              <tr className="border-b border-line">
+                <Th>Workload</Th>
+                <Th right>By hand</Th>
+                <Th right>With the agent</Th>
+                <Th right>Time back</Th>
+                <Th right>Services</Th>
+                <Th right>Per hour back</Th>
+              </tr>
+            </thead>
+            <tbody className="text-muted">
+              {back.map(({ label, v }) => (
+                <tr key={label} className="border-b border-line last:border-b-0">
+                  <Td>
+                    <span className="text-ink">{label}</span> <span className="num text-faint">{v.vendors.toLocaleString("en-US")} vendors</span>
+                  </Td>
+                  <Td right>
+                    <span className="num">{hours(v.byHand)}</span>
+                  </Td>
+                  <Td right>
+                    <span className="num">{hours(v.review)}</span>
+                  </Td>
+                  <Td right>
+                    <span className="num font-medium text-ink">{hours(v.hoursBack)}</span>
+                  </Td>
+                  <Td right>
+                    <span className="num">{v.services < 20 ? `$${v.services.toFixed(2)}` : money(Math.round(v.services / 5) * 5)}</span>
+                  </Td>
+                  <Td right>
+                    <span className="num">${v.perHourBack.toFixed(2)}</span>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Payback month={back[2].v} start={HAND.hourValue} />
+        <p className="border-t border-line px-5 py-3 text-xs leading-snug text-faint">
+          By hand is {HAND.callMinutes} minutes a vendor: dialling, waiting, voicemail, the call back and typing the answer up. With the agent it is {HAND.reviewMinutes} minute a vendor to read the row and approve it. Both are my estimates, and the pilot measures yours. One run counts only its minutes and calls. A month also counts the plans and hosting.
         </p>
       </Card>
 

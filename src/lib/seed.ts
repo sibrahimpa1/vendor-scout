@@ -1,5 +1,5 @@
-// First load of the demo: one finished run to review and one run in progress, so there is
-// something on every page. Both are produced by the real engine, not written by hand.
+// First load of the demo: two finished runs to review and one run in progress, so there is
+// something on every page. All three are produced by the real engine, not written by hand.
 
 import { advance, createRun, emptyState, launchRun, runToEnd, setReview } from "./engine";
 import { METROS } from "./geo";
@@ -25,10 +25,16 @@ export function buildSeed(now: number): AppState {
   const s = emptyState(demoStart(now));
   const macon = METROS.find((m) => m.city === "Macon")!;
   const savannah = METROS.find((m) => m.city === "Savannah")!;
+  const columbus = METROS.find((m) => m.city === "Columbus" && m.state === "GA")!;
 
+  // A market being opened: who could take subcontracted installs there.
+  const partners = createRun(s, { location: columbus, radiusMi: 50, setId: "partner", qty: 8 });
+  advance(s, 2 * 60_000);
+  launchRun(s, partners.id);
   const first = createRun(s, { location: macon, radiusMi: 40, setId: "installer" });
   advance(s, 4 * 60_000);
   launchRun(s, first.id);
+  runToEnd(s, partners.id);
   runToEnd(s, first.id);
   // A reviewer has started on the table: the two best-ranked vendors are approved.
   const ranked = board(s.vendors.filter((v) => v.runId === first.id), first, getSet(first.setId)).shortlist;

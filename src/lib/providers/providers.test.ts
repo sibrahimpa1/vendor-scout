@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "../engine";
-import { BUILD_COST, BUILD_HOURS, HOURLY_RATE, PHASES, monthCost } from "../plan";
+import { BUILD_COST, BUILD_HOURS, HOURLY_RATE, PHASES, monthCost, paybackMonths, runCost, saving } from "../plan";
 import { getSet, QUESTION_SETS } from "../question-sets";
 import type { Turn } from "../types";
 import { findQuote, numberInQuote, toAnswers, type Extracted } from "./extract";
@@ -234,6 +234,28 @@ describe("the proposal's numbers", () => {
     // The paid database is the only difference between a pilot month and a regular one of the same size.
     expect(monthCost(300, true).total - pilot.total).toBe(25);
     expect(pilot.total).toBeGreaterThan(0);
+  });
+});
+
+describe("what the agent gives back", () => {
+  it("counts a person's time by hand against the time left to review", () => {
+    const month = saving(1000, monthCost(1000, true).total);
+    expect(month.byHand).toBe(100);
+    expect(month.hoursBack).toBeCloseTo(100 - 1000 / 60, 5);
+    expect(month.perHourBack).toBeCloseTo(month.services / month.hoursBack, 5);
+    // One run pays for its minutes and calls only, not for the monthly plans.
+    expect(runCost(12)).toBeGreaterThan(1);
+    expect(runCost(12)).toBeLessThan(monthCost(12).total);
+    expect(runCost(24)).toBeCloseTo(runCost(12) * 2, 5);
+  });
+
+  it("covers the build only when an hour is worth more than it costs to give back", () => {
+    const month = saving(1000, monthCost(1000, true).total);
+    expect(paybackMonths(month, month.perHourBack)).toBeNull();
+    expect(paybackMonths(month, 1)).toBeNull();
+    const at20 = paybackMonths(month, 20)!;
+    expect(at20).toBeCloseTo(BUILD_COST / (month.hoursBack * 20 - month.services), 5);
+    expect(paybackMonths(month, 40)!).toBeLessThan(at20);
   });
 });
 

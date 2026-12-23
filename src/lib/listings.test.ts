@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createRun, emptyState, launchRun } from "./engine";
 import { METROS } from "./geo";
-import { isOwnShop, milesBetween, readHours, type Found } from "./listings";
+import { isOwnShop, listingFit, milesBetween, readHours, type Found } from "./listings";
 import type { PlaceVendor } from "./providers/places";
 
 const macon = METROS.find((m) => m.city === "Macon")!;
@@ -19,6 +19,7 @@ const place = (patch: Partial<PlaceVendor>): PlaceVendor => ({
   lat: 32.85,
   lng: -83.63,
   type: "car_repair",
+  types: ["car_repair"],
   ...patch,
 });
 
@@ -64,8 +65,36 @@ describe("real listings", () => {
     expect(vendors.map((v) => v.name)).toEqual(["Bibb Truck & Fleet Glass", "GWM Commercial Auto Glass", "Plain Repair Shop"]);
     expect(run.searchStats.outside).toBe(1);
     expect(vendors.find((v) => v.name.startsWith("GWM"))!.selected).toBe(false);
+    // A repair shop that is not a glass shop stays on the list, last and unticked.
+    expect(vendors[2]).toMatchObject({ selected: false, matchNote: "Nothing on the listing says glass. Left unticked" });
     expect(vendors[0]).toMatchObject({ source: "Google Places", city: "Macon", state: "GA", hours: "Mon to Fri, 8:00 to 5:00", address: "100 Riverside Dr, Macon" });
     expect(vendors[0].distanceMi).toBeLessThan(2);
+  });
+
+  it("scores a listing on what it says, not on the category every garage shares", () => {
+    const fit = (name: string, types = ["car_repair"], set = "installer", website: string | null = null) => listingFit({ name, website, types }, set);
+    // Names from a real search of Macon, GA. A truck garage is not a glass shop.
+    expect(fit("Truck & Trailer of Macon")).toMatchObject({ call: false });
+    expect(fit("Dubs Big Rig Repair")).toMatchObject({ call: false });
+    expect(fit("Middle Georgia Freightliner-Isuzu", ["truck_dealer", "auto_parts_store", "car_repair"]).score).toBeLessThan(fit("Auto Glass Now").score);
+    expect(fit("Bibb Truck & Fleet Glass").score).toBeGreaterThan(fit("Auto Glass Now").score);
+    expect(fit("Safelite", [])).toMatchObject({ call: true });
+    expect(fit("Macon Windshield")).toMatchObject({ call: true, note: "Auto glass shop" });
+    // "Glass" under car repair is auto glass. "Glass" under nothing is called, but ranked lower.
+    expect(fit("Macon Discount Glass Inc").note).toBe("Auto glass shop");
+    expect(fit("Glass Technologies", ["corporate_office"])).toMatchObject({ call: true, note: "Glass shop. Auto glass not confirmed" });
+    expect(fit("Glass Technologies", ["corporate_office"]).score).toBeLessThan(fit("Macon Discount Glass Inc").score);
+    // The website can say glass when the name does not.
+    expect(fit("Peach State Mobile Service", ["car_repair"], "installer", "https://www.peachstateautoglass.example/")).toMatchObject({ call: true });
+    expect(fit("Peach State Mobile Service", ["car_repair"], "installer", "not a url")).toMatchObject({ call: false });
+    // Glass for buildings is a different trade.
+    expect(fit("Oconee Glass & Mirror Co", ["building_materials_store"])).toMatchObject({ call: false, note: "Looks like building glass, not auto glass. Left unticked" });
+    expect(fit("Cordele Glass and Showers LLC")).toMatchObject({ call: false });
+    expect(fit("Brent's Auto Glass & Mirror", ["building_materials_store", "car_repair"])).toMatchObject({ call: true });
+    // The same listing fits one search better than another.
+    expect(fit("Southern Wholesale Glass", ["manufacturer"], "supplier").score).toBeGreaterThan(fit("Auto Glass Now", ["car_repair"], "supplier").score);
+    expect(fit("Southern Wholesale Glass", ["manufacturer"], "installer").note).toBe("Sells glass. Nothing says it installs");
+    expect(fit("Billy's Mobile Glass", ["car_repair"], "partner").score).toBeGreaterThan(fit("Auto Glass Now", ["car_repair"], "partner").score);
   });
 
   it("never starts calls on real listings", () => {

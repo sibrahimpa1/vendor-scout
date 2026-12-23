@@ -8,11 +8,11 @@ import { Check, Download, Flag, MessageSquareQuote, PhoneForwarded, X } from "lu
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CheckMark, StatusBadge } from "@/components/bits";
-import { FitCell, Shortlist, ToDo } from "@/components/fit";
+import { FitCell } from "@/components/fit";
 import { Empty, Pill, Segmented, cx, ghostButton, secondaryButton } from "@/components/ui";
 import { toCsv } from "@/lib/csv";
 import { money } from "@/lib/fmt";
-import { board, hasResult, nextSteps } from "@/lib/scout";
+import { board, hasResult } from "@/lib/scout";
 import { actions } from "@/lib/store";
 import type { Answer, AppState, FieldDef, QuestionSet, Run, Vendor } from "@/lib/types";
 import { needsCheck } from "@/lib/view";
@@ -131,20 +131,11 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
   const sorted = sort === "rank" ? b.rows : [...b.rows].sort((x, y) => (sort === "price" ? (x.quote?.total ?? 1e12) - (y.quote?.total ?? 1e12) : sort === "soon" ? (x.days ?? 1e9) - (y.days ?? 1e9) : y.vendor.match - x.vendor.match));
   const rows = filter === "fit" ? sorted.filter((r) => r.a.verdict === "qualified") : filter === "check" ? sorted.filter((r) => toCheck.includes(r)) : filter === "approved" ? sorted.filter((r) => r.vendor.review === "approved") : filter === "none" ? [] : sorted;
   const rest = filter === "all" || filter === "none" ? without : [];
-  const steps = nextSteps(s, run, b);
   const openVendor = open ? vendors.find((v) => v.id === open.vendorId) : undefined;
   const openField = open ? set.fields.find((f) => f.id === open.field) : undefined;
 
   return (
     <>
-    <div className="mb-4 grid grid-cols-1 gap-4 xl:grid-cols-5">
-      <div className="xl:col-span-3">
-        <Shortlist run={run} b={b} unit={set.unit} />
-      </div>
-      <div className="xl:col-span-2">
-        <ToDo run={run} steps={steps} />
-      </div>
-    </div>
     <section className="card rise">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-4 pt-5">
         <Segmented

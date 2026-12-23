@@ -4,6 +4,7 @@
 // a live build would run them on the same answers from real calls.
 
 import { money, plural } from "./fmt";
+import { getSet } from "./question-sets";
 import type { Answer, AppState, Known, Priority, QuestionSet, Run, Vendor } from "./types";
 
 /** Vendors with answers worth reviewing. */
@@ -72,6 +73,9 @@ const RULES: Record<string, Rule> = {
     return lead != null ? ["pass", `${st.display}, the rest in ${dayText(lead)}`] : ["fail", st.display];
   },
   delivery: says("delivery", /pick.?up only|will.?call|no delivery/i),
+  // Insured is not enough: the job needs the certificate on file.
+  insurance: says("insurance", /no certificate|not insured|uninsured|^no\b/i),
+  w9: yes("w9"),
   oem: says("brand", null, /\boem\b/i),
 };
 
@@ -196,7 +200,8 @@ function quality(v: Vendor, set: QuestionSet): number {
     side = /same.day/i.test(text("delivery")) ? 100 : /free/i.test(text("delivery")) ? 80 : /next.day/i.test(text("delivery")) ? 55 : 40;
   } else {
     main = /lifetime/i.test(text("warranty")) ? 100 : /12 months|1 year|one year/i.test(text("warranty")) ? 65 : /90 days|3 months/i.test(text("warranty")) ? 35 : 50;
-    side = /net\s*\d+/i.test(text("terms")) ? 100 : 40;
+    if (set.id === "partner") side = /\$2M/i.test(text("insurance")) ? 100 : /\$1M/i.test(text("insurance")) ? 75 : 30;
+    else side = /net\s*\d+/i.test(text("terms")) ? 100 : 40;
   }
   return Math.min(100, 0.45 * main + 0.35 * rating + 0.2 * side + (v.referredBy.length ? 10 : 0));
 }
@@ -248,10 +253,17 @@ export function board(all: Vendor[], run: Run, set: QuestionSet): Board {
       const fee = q.extra ? `, with ${money(q.extra)} delivery` : "";
       const price = q.total === minT ? `Lowest total: ${money(q.total)} for ${run.qty}${fee}` : `${money(q.total)} for ${run.qty}${fee}, ${money(q.total - minT)} over the lowest`;
       const sentOut = leadDays(r.vendor, set)?.calibration ? ", with calibration sent out" : "";
-      const when = set.id === "supplier" ? (r.days === 0 ? "Full quantity in stock" : `Full quantity in ${dayText(r.days!)}`) : (r.days === minD ? `Soonest start: ${dayText(r.days!)}` : `Starts in ${dayText(r.days!)}`) + sentOut;
+      const when =
+        set.id === "supplier"
+          ? r.days === 0 ? "Full quantity in stock" : `Full quantity in ${dayText(r.days!)}`
+          : set.id === "partner"
+            ? r.days === minD ? `Shortest notice: ${dayText(r.days!)}` : `Needs ${dayText(r.days!)} of notice`
+            : (r.days === minD ? `Soonest start: ${dayText(r.days!)}` : `Starts in ${dayText(r.days!)}`) + sentOut;
       const third = r.vendor.referredBy.length
         ? `Recommended by ${r.vendor.referredBy[0]}`
-        : set.id === "supplier"
+        : set.id === "partner"
+          ? [r.vendor.answers.capacity?.display, r.vendor.answers.insurance?.display.split(",")[0]].filter(Boolean).join(" · ")
+          : set.id === "supplier"
           ? r.vendor.answers.delivery?.display
           : r.vendor.answers.warranty && `Warranty: ${r.vendor.answers.warranty.display.toLowerCase()}`;
       r.reasons = [price, when, third].filter((x): x is string => !!x);
@@ -286,7 +298,7 @@ export function nextSteps(s: AppState, run: Run, b: Board): Step[] {
     const v = r.vendor;
     if (r.a.verdict !== "open") continue;
     const p = v.answers.price;
-    if (!p) steps.push({ key: `v-${v.id}`, kind: "vin", vendorId: v.id, text: `Email the VIN to ${v.answers.contact?.display ?? v.name} to get ${v.name}'s price.` });
+    if (!p) steps.push({ key: `v-${v.id}`, kind: "vin", vendorId: v.id, text: `Email ${getSet(run.setId).priceNeeds.what} to ${v.answers.contact?.display ?? v.name} to get ${v.name}'s price.` });
     else if (r.low) steps.push({ key: `l-${v.id}`, kind: "low", vendorId: v.id, text: `${v.name} quoted ${p.display}, ${pct(lowBy(v, b.stats) ?? 0)} under the median. Check it is the same job, then approve the row.` });
     else if (!r.quote?.firm) steps.push({ key: `c-${v.id}`, kind: "confirm", vendorId: v.id, text: `Get a firm price from ${v.name}. They said: ${p.display}.` });
   }

@@ -15,9 +15,12 @@ What is real is everything around the calls:
 - Ranking: vendors that can do the job are ranked by the total for the whole job and by timing, the best three form a shortlist, and a price far under the others is held for a person to check.
 - Memory: a new search in the same place brings each vendor's last answer along, leaves dead ends unticked, and ticks a shop another vendor recommended.
 - Callbacks: voicemail with a reference, a booked callback at the time the vendor asked for, a vendor ringing back, and hand-off to a person.
+- A summary of each run for whoever decides: who can do the job, the best three, who was ruled out and why, what is left for a person, and the same text ready to paste into an email.
 - Review: the table, the evidence panel with the quote and a link to the line in the transcript, corrections, approve and flag, and CSV export.
 
-The Plan page in the app has the game plan, the tools, the timeline and the costs.
+One part talks for real. With `NEXT_PUBLIC_VOICE_AGENT_ID` set, the "Talk to it" page connects the browser to the voice agent in ElevenLabs: you play the vendor, by microphone or by typing, and the row fills in while you answer. No phone number is involved. The agent id is public by design. The agent accepts sessions only from the addresses on its allowlist in ElevenLabs, and has a daily cap there.
+
+The Plan page in the app has the game plan, the tools, the timeline, the costs and what the agent gives back in a person's time.
 
 ## Run it
 
@@ -48,6 +51,9 @@ Next.js (App Router), React, TypeScript and Tailwind.
 | `src/lib/engine.ts` | The state machine: runs, vendors, calls, callbacks. Pure functions, no I/O |
 | `src/lib/rules.ts` | Calling hours, attempts, do-not-call. Checked before every dial |
 | `src/lib/sim/` | The invented vendors and scripted calls the demo plays |
+| `src/lib/scout.ts` | The job brief: fit checks, the total for the job, ranking, what is left for a person |
+| `src/lib/listings.ts` | Real listings turned into the vendors of a run, with the match score |
+| `src/lib/live-call.ts` | What the voice agent reports during a browser call, read into table values |
 | `src/lib/store.ts` | Browser state and the demo clock |
 | `src/lib/providers/` | Adapters for the live services |
 | `src/app/api/` | Server routes for live search, live calls and the call webhook |

@@ -141,8 +141,6 @@ export interface MonthCost {
   hosting: number;
   total: number;
   perVendor: number;
-  /** Hours a person would spend making the same calls by hand, at 6 minutes a vendor. */
-  handHours: number;
 }
 
 /** `paidDatabase`: after the pilot the database moves to the paid plan, which does not pause. */
@@ -156,7 +154,47 @@ export function monthCost(vendors: number, paidDatabase = false): MonthCost {
   const llm = minutes * UNIT.llmPerMin + calls * UNIT.extractionPerCall;
   const hosting = UNIT.hostingPerMonth + (paidDatabase ? UNIT.databasePerMonth : 0);
   const total = best.cost + phone + llm + hosting;
-  return { vendors, calls: Math.round(calls), minutes: Math.round(minutes), voice: best.cost, voicePlan: best.name, phone, llm, hosting, total, perVendor: total / vendors, handHours: (vendors * 6) / 60 };
+  return { vendors, calls: Math.round(calls), minutes: Math.round(minutes), voice: best.cost, voicePlan: best.name, phone, llm, hosting, total, perVendor: total / vendors };
+}
+
+/** What one run costs in services: the minutes and the calls, without the monthly plans. */
+export function runCost(vendors: number): number {
+  const calls = vendors * UNIT.callsPerVendor;
+  return calls * UNIT.minutesPerCall * PER_MINUTE + calls * (UNIT.extractionPerCall + UNIT.voicemailCheckPerCall);
+}
+
+/** A person's time per vendor, in minutes. Estimates: the pilot measures the real ones. */
+export const HAND = {
+  /** Making the calls by hand: dialling, waiting, voicemail, the call back, typing the answer up. */
+  callMinutes: 6,
+  /** With the agent: reading the row and approving it. */
+  reviewMinutes: 1,
+  /** A placeholder for what an hour of that person costs. The page lets the reader change it. */
+  hourValue: 20,
+};
+
+export interface Saving {
+  vendors: number;
+  /** Hours of a person's time with no agent. */
+  byHand: number;
+  /** Hours of a person's time with the agent. */
+  review: number;
+  hoursBack: number;
+  services: number;
+  /** Services cost for each hour given back. Under what that hour costs, the agent pays for itself. */
+  perHourBack: number;
+}
+
+export function saving(vendors: number, services: number): Saving {
+  const byHand = (vendors * HAND.callMinutes) / 60;
+  const review = (vendors * HAND.reviewMinutes) / 60;
+  return { vendors, byHand, review, hoursBack: byHand - review, services, perHourBack: services / (byHand - review) };
+}
+
+/** Months until the build cost is covered, or null when a month gives nothing back at that hourly value. */
+export function paybackMonths(s: Saving, hourValue: number, build = BUILD_COST): number | null {
+  const net = s.hoursBack * hourValue - s.services;
+  return net > 0 ? build / net : null;
 }
 
 export const GUARDRAILS: { title: string; detail: string }[] = [
@@ -170,8 +208,8 @@ export const GUARDRAILS: { title: string; detail: string }[] = [
 ];
 
 export const DEMO_VS_LIVE: { part: string; demo: string; live: string }[] = [
-  { part: "Vendor search", demo: "Invented businesses with fictional 555 numbers", live: "Google Places, with duplicates merged. The adapter is in this repository" },
-  { part: "Phone calls", demo: "Scripted conversations played on a fast clock", live: "ElevenLabs agent over a Twilio number. The dial request and the signed webhook are written and tested" },
+  { part: "Vendor search", demo: "Sample vendors with fictional 555 numbers. Real listings from Google Places are an option, and stop at the approval list", live: "Google Places for every search, with duplicates merged" },
+  { part: "Phone calls", demo: "Scripted conversations played on a fast clock. On the Talk to it page the real agent talks, in the browser", live: "ElevenLabs agent over a Twilio number. The dial request and the signed webhook are written and tested" },
   { part: "Calling hours, attempts, do-not-call, lines", demo: "Real: the same rules engine, covered by tests", live: "The same code" },
   { part: "Callbacks and voicemail", demo: "Real logic, simulated vendors ringing back", live: "The same logic, real inbound calls" },
   { part: "Answers in the table", demo: "Taken from the scripted call, with the quote", live: "Claude reads the transcript and returns each value with its quote. A quote that is not in the call, or a price that is not in the quote, is marked for checking" },

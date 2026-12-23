@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardList, FastForward, LayoutDashboard, Pause, PhoneCall, PhoneIncoming, PhoneOutgoing, Play, Route, Settings2, Undo2 } from "lucide-react";
+import { ClipboardList, FastForward, LayoutDashboard, Mic, Pause, PhoneCall, PhoneIncoming, PhoneOutgoing, Play, Route, Settings2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -17,6 +17,7 @@ const NAV = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/runs", label: "Runs", icon: ClipboardList },
   { href: "/callbacks", label: "Callbacks", icon: Undo2 },
+  { href: "/try", label: "Talk to it", icon: Mic },
   { href: "/plan", label: "Plan", icon: Route },
   { href: "/settings", label: "Settings", icon: Settings2 },
 ];

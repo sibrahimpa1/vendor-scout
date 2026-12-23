@@ -15,7 +15,7 @@ import type { Activity, Answer, AppState, Call, Callback, FieldType, Priority, R
 
 export { hasResult };
 
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 /** False for a vendor an earlier run knew about but never dialled. */
 export const isCalled = (status: VendorStatus) => status !== "skipped" && status !== "held" && status !== "found";
@@ -77,7 +77,7 @@ export const onDnc = (s: AppState, phone: string) => s.dnc.some((d) => d.phone =
 
 export function createRun(s: AppState, input: NewRun): Run {
   const set = getSet(input.setId);
-  const base = `${set.id === "supplier" ? "Supplier stock check" : "Installer quotes"}, ${input.location.city}`;
+  const base = `${set.runName}, ${input.location.city}`;
   // A second run for the same place gets a number, so two runs never share a name.
   const same = s.runs.filter((r) => r.name === base || r.name.startsWith(`${base} (`)).length;
   const run: Run = {
@@ -216,7 +216,7 @@ function finalize(s: AppState, call: Call) {
     case "partial":
       v.status = "partial";
       v.review = "flagged";
-      v.note = "Price pending: email the VIN to get a quote.";
+      v.note = `Price pending: email ${getSet(s.runs.find((r) => r.id === v.runId)?.setId ?? "").priceNeeds.what} to get a quote.`;
       v.lastOutcome = call.summary;
       log(s, { ...base, tone: "warn", text: `${v.name}: ${call.summary}` });
       break;

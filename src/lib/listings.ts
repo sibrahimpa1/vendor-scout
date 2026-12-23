@@ -78,6 +78,59 @@ export function isOwnShop(name: string, company: string): boolean {
   return b.length >= 6 && a.length >= 6 && (a.includes(b) || b.includes(a));
 }
 
+export interface ListingFit {
+  score: number;
+  note: string;
+  /** False when nothing on the listing says auto glass: it stays on the list, unticked. */
+  call: boolean;
+}
+
+const has = (types: string[], ...any: string[]) => any.some((t) => types.includes(t));
+const host = (url: string | null) => {
+  try {
+    return url ? new URL(url).hostname : "";
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * How well a listing fits the search, from what the listing itself says. Google files a truck
+ * garage, a tyre shop and a glass shop under the same "car repair" category, so the category
+ * cannot confirm glass: the name or the website has to. The category can only take points away,
+ * when it says the business sells to builders.
+ */
+export function listingFit(p: { name: string; website: string | null; types: string[] }, setId: string): ListingFit {
+  const name = p.name;
+  const glass = /glass|windshield|safelite/i.test(name) || /glass|windshield/i.test(host(p.website));
+  if (!glass) return { score: 24, note: "Nothing on the listing says glass. Left unticked", call: false };
+
+  const auto = /auto|windshield|car\b|truck|fleet|mobile|safelite/i.test(name) || /autoglass|auto-glass|windshield/i.test(host(p.website));
+  const building = /mirror|shower|window|door|storefront/i.test(name) || has(p.types, "building_materials_store", "general_contractor", "hardware_store");
+  const trucks = /truck|fleet|commercial|heavy|big rig|semi\b|diesel/i.test(name);
+  const mobile = /mobile/i.test(name);
+  const trade = /wholesale|supply|distribut|warehouse/i.test(name) || has(p.types, "wholesaler", "supplier", "manufacturer");
+
+  if (building && !auto) return { score: 38, note: "Looks like building glass, not auto glass. Left unticked", call: false };
+
+  if (setId === "supplier") {
+    if (trade) return { score: 84, note: "Sells glass to the trade", call: true };
+    return { score: 52, note: "Auto glass shop. May not sell to the trade", call: true };
+  }
+  if (trade && !auto && !p.types.includes("car_repair")) return { score: 44, note: "Sells glass. Nothing says it installs", call: true };
+  if (setId === "partner") {
+    if (mobile && trucks) return { score: 88, note: "Mobile, and names trucks or fleets", call: true };
+    if (mobile) return { score: 80, note: "Mobile auto glass", call: true };
+    if (trucks) return { score: 74, note: "Auto glass, names trucks or fleets", call: true };
+    return { score: 62, note: "Auto glass shop", call: true };
+  }
+  if (trucks) return { score: 84, note: "Auto glass, names trucks or fleets", call: true };
+  if (mobile) return { score: 68, note: "Mobile auto glass", call: true };
+  // A glass shop filed under car repair works on vehicles.
+  if (auto || p.types.includes("car_repair")) return { score: 62, note: "Auto glass shop", call: true };
+  return { score: 50, note: "Glass shop. Auto glass not confirmed", call: true };
+}
+
 /**
  * The vendors of a run from real listings: nearest-match first, listings outside the radius left
  * out, and the company's own shop unticked. They carry no demo behaviour, so nothing can play a
@@ -108,8 +161,7 @@ export function vendorsFromListings(run: Run, found: Found, company: string, nex
     const rating = num(p.rating) ?? 0;
     const reviews = Math.max(0, Math.round(num(p.reviews) ?? 0));
     const own = isOwnShop(name, company);
-    const keyword = /truck|fleet|commercial|heavy|wholesale|supply|distribut|warehouse/i.test(name);
-    const glass = /glass|windshield/i.test(name);
+    const fit = listingFit({ name, website: typeof p.website === "string" ? p.website : null, types: Array.isArray(p.types) ? p.types.filter((t): t is string => typeof t === "string") : [] }, run.setId);
     const hours = readHours(p.hours);
     vendors.push({
       id: nextId(),
@@ -127,9 +179,9 @@ export function vendorsFromListings(run: Run, found: Found, company: string, nex
       hours: hours.text,
       open: hours.open,
       source: "Google Places",
-      match: Math.max(20, Math.min(98, Math.round((keyword ? 78 : glass ? 60 : 42) + (reviews ? (rating - 4) * 14 : -4) - (distance / run.radiusMi) * 12 + Math.min(6, Math.log10(reviews + 1) * 3)))),
-      matchNote: own ? "Looks like your own shop. Left unticked" : keyword ? "Listing names trucks, fleets or wholesale" : glass ? "Auto glass listing" : "Listing does not name glass",
-      selected: !own,
+      match: Math.max(20, Math.min(98, Math.round(fit.score + (reviews ? (rating - 4) * 14 : -4) - (distance / run.radiusMi) * 12 + Math.min(6, Math.log10(reviews + 1) * 3)))),
+      matchNote: own ? "Looks like your own shop. Left unticked" : fit.note,
+      selected: !own && fit.call,
       status: "found",
       attempts: 0,
       nextActionAt: null,
