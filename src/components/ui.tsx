@@ -85,24 +85,6 @@ export function CardHeader({ title, eyebrow, right, icon }: { title: ReactNode; 
 export const secondaryButton =
   "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong bg-surface-2 px-3 text-xs text-ink transition-colors hover:border-accent/60 hover:text-accent";
 
-type Tone = "neutral" | "good" | "warn" | "bad" | "accent";
-const TONE_TEXT: Record<Tone, string> = { neutral: "text-ink", good: "text-good", warn: "text-warn", bad: "text-bad", accent: "accent-text" };
-
-export function Kpi({ label, value, hint, tone = "neutral", help, className }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; /** One plain sentence on what the number means. */ help?: string; className?: string }) {
-  return (
-    <div className={cx("card flex flex-col justify-between gap-4 p-4 sm:p-5", className)}>
-      <span className="eyebrow inline-flex items-center gap-1.5">
-        {label}
-        {help && <HelpTip text={help} label={label} />}
-      </span>
-      <div className="min-w-0">
-        <div className={cx("display text-[32px] leading-none sm:text-[36px]", TONE_TEXT[tone])}>{value}</div>
-        {hint && <div className="mt-2 text-xs text-muted">{hint}</div>}
-      </div>
-    </div>
-  );
-}
-
 /** Bullet bar: fill toward a target, accent when on pace, amber when behind. */
 export function Bar({ value, max = 1, tone = "accent", label }: { value: number | null; max?: number; tone?: "accent" | "good" | "warn" | "bad"; label?: string }) {
   const pct = value == null ? 0 : Math.max(0, Math.min(1, value / max)) * 100;
@@ -122,36 +104,6 @@ export function Bar({ value, max = 1, tone = "accent", label }: { value: number 
       aria-valuemax={100}
     >
       <div className={cx("grow-x h-full rounded-full", fill)} style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
-
-export function Ring({ value, size = 132, stroke = 10, children }: { value: number | null; size?: number; stroke?: number; children?: ReactNode }) {
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  const v = Math.max(0, Math.min(1, value ?? 0));
-  return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
-        <defs>
-          <linearGradient id="ring-accent" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" style={{ stopColor: "var(--accent-bright)" }} />
-            <stop offset="1" style={{ stopColor: "var(--accent-deep)" }} />
-          </linearGradient>
-        </defs>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-3)" strokeWidth={stroke} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke="url(#ring-accent)"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={`${c * v} ${c}`}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">{children}</div>
     </div>
   );
 }

@@ -1,11 +1,11 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, CalendarClock, Check, ListChecks, MapPin, Pause, PhoneCall, PhoneForwarded, PhoneIncoming, PhoneOutgoing, Play, Radar, ShieldCheck, Star, Target, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarClock, Check, ChevronDown, ListChecks, MapPin, Pause, PhoneCall, PhoneForwarded, PhoneIncoming, PhoneOutgoing, Play, Radar, ShieldCheck, Star, Target, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Attempts, LineCard, OutcomeBadge, StatusBadge } from "@/components/bits";
 import { PageSkeleton } from "@/components/shell";
-import { Card, CardHeader, Empty, Kpi, Pill, Segmented, Td, Th, cx, primaryButton, secondaryButton } from "@/components/ui";
+import { Card, CardHeader, Empty, Pill, Segmented, Td, Th, cx, primaryButton, secondaryButton } from "@/components/ui";
 import { isCalled, isLive, isTerminal, onDnc } from "@/lib/engine";
 import { clockLen, cost, money, plural } from "@/lib/fmt";
 import { locationLabel, tzAbbr } from "@/lib/geo";
@@ -346,35 +346,45 @@ type Tab = "results" | "pipeline" | "calls";
 
 const STEPS = ["Search", "Approve", "Calls", "Review"];
 
-/** Where this run is in its four steps, what is happening, and the one thing to do next. */
-/** What the job needs and how the run is steered, in one card. */
+/** What the job needs and how the run is steered: one line that opens to the full brief. */
 function Brief({ run, set, st }: { run: Run; set: QuestionSet; st: RunStats }) {
+  // Open while the list waits for approval: that is when the brief decides who gets called.
+  const [open, setOpen] = useState(run.status === "draft");
   const needs = set.requirements.filter((r) => r.locked || run.needs.includes(r.id)).map((r) => r.label.charAt(0).toLowerCase() + r.label.slice(1));
   const limits = [run.maxPrice != null ? `at most ${money(run.maxPrice)} per ${set.unit}` : "", run.maxDays != null ? `ready within ${dayText(run.maxDays)}` : ""].filter(Boolean);
+  const job = `${run.job.charAt(0).toUpperCase() + run.job.slice(1)}.`;
   const rows: [string, string][] = [
-    ["Job", `${run.job.charAt(0).toUpperCase() + run.job.slice(1)}.`],
+    ["Job", job],
     ["The vendor has to", `${[...needs, ...limits].join("; ").replace(/^./, (c) => c.toUpperCase())}. A firm price and a date are always needed.`],
     ["Calls", run.target > 0 ? (run.stoppedAt != null ? `Stopped at ${plural(run.target, "vendor")} that can do the job. ${st.held ? `${st.held} not called.` : "Nobody was left to call."}` : `Stop once ${plural(run.target, "vendor")} can do the job.`) : "Everyone on the approved list is called."],
     ["Ranking", run.priority === "price" ? "Lowest total first." : run.priority === "speed" ? "Soonest first." : "Price and timing together."],
   ];
   return (
-    <div className="card rise mb-5">
-      <div className="flex items-center gap-2 px-5 pt-4">
-        <Target size={14} className="text-accent" aria-hidden="true" />
-        <h2 className="eyebrow">What this run is looking for</h2>
-      </div>
-      <dl className="grid grid-cols-1 gap-x-8 px-5 pb-3 pt-1 md:grid-cols-2">
-        {rows.map(([k, v]) => (
-          <div key={k} className="flex gap-3 border-b border-line py-2 text-[13px] leading-snug md:[&:nth-last-child(-n+2)]:border-b-0 max-md:last:border-b-0">
-            <dt className="w-28 shrink-0 text-faint">{k}</dt>
-            <dd className="min-w-0 text-ink">{v}</dd>
-          </div>
-        ))}
-      </dl>
+    <div className="border-t border-line">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="run-brief" className="flex w-full cursor-pointer items-center gap-2.5 px-5 py-2.5 text-left text-[13px] text-muted transition-colors hover:text-ink">
+        <Target size={14} className="shrink-0 text-accent" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate">
+          <span className="text-faint">Looking for: </span>
+          {job}
+        </span>
+        <span className="shrink-0 text-xs text-accent">{open ? "Hide the brief" : "Show the brief"}</span>
+        <ChevronDown size={14} className={cx("shrink-0 text-accent transition-transform", open && "rotate-180")} aria-hidden="true" />
+      </button>
+      {open && (
+        <dl id="run-brief" className="grid grid-cols-1 gap-x-8 border-t border-line px-5 pb-2 pt-1 md:grid-cols-2">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex gap-3 border-b border-line py-2 text-[13px] leading-snug md:[&:nth-last-child(-n+2)]:border-b-0 max-md:last:border-b-0">
+              <dt className="w-28 shrink-0 text-faint">{k}</dt>
+              <dd className="min-w-0 text-ink">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }
 
+/** Where this run is in its four steps, what is happening, and the one thing to do next. */
 function RunSteps({ run, st, tab, onReview }: { run: Run; st: RunStats; tab: Tab; onReview: () => void }) {
   const reviewed = run.status === "completed" && st.results > 0 && st.needsCheck === 0 && st.approvedRows >= st.results;
   const at = run.status === "draft" ? 1 : run.status === "completed" ? (reviewed ? 4 : 3) : 2;
@@ -391,7 +401,7 @@ function RunSteps({ run, st, tab, onReview }: { run: Run; st: RunStats; tab: Tab
               ? `Calls are finished: ${st.qualified} can do the job. ${plural(st.needsCheck, "row")} to check, ${st.approvedRows} of ${st.results} approved.`
               : `Calls are finished: ${st.qualified} can do the job. ${st.approvedRows} of ${st.results} rows approved.`;
   return (
-    <div className="card rise mb-5 flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3.5">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3.5">
       <ol className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:gap-x-0" aria-label="Steps of this run">
         {STEPS.map((label, i) => (
           <li key={label} aria-current={i === at ? "step" : undefined} className="flex items-center gap-1.5">
@@ -471,21 +481,16 @@ export function RunView({ id }: { id: string }) {
         )}
       </header>
 
-      <RunSteps run={run} st={st} tab={tab} onReview={() => setPicked("results")} />
-      <Brief run={run} set={set} st={st} />
+      <div className="card rise mb-5">
+        <RunSteps run={run} st={st} tab={tab} onReview={() => setPicked("results")} />
+        <Brief key={run.status === "draft" ? "draft" : "started"} run={run} set={set} st={st} />
+      </div>
 
       {run.status === "draft" ? (
         <Approval s={s} run={run} vendors={vendors} />
       ) : (
         <>
-          <div className="rise mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
-            <Kpi label="Approved" value={st.approved} hint={`${st.done} done`} help="Vendors a person approved for calling." />
-            <Kpi label="Reached" value={st.reached} hint={st.approved ? `${Math.round((st.reached / st.approved) * 100)}% of approved` : ""} help="Vendors where a person picked up and talked." />
-            <Kpi label="Can do the job" value={st.qualified} tone="accent" hint={`of ${st.results} with answers`} help="Vendors whose answers meet everything this run asks for, with a firm price and a date." />
-            <Kpi label="Waiting" value={st.waiting} hint={st.held ? `${st.held} not needed` : st.live ? `${st.live} on the line` : "none on the line"} help="Vendors with a retry, a booked callback or a voicemail still open. Not needed: held because enough vendors already can do the job." />
-            <Kpi label="Calls" value={st.calls} hint={`${Math.round(st.minutes)} min, about ${cost(st.cost)}`} help="Calls on this run, minutes on the line and the estimated cost. The demo makes no real calls." className="col-span-2 lg:col-span-1" />
-          </div>
-          <div className="rise mb-4">
+          <div className="rise mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
             <Segmented
               label="Run sections"
               value={tab}
@@ -496,6 +501,9 @@ export function RunView({ id }: { id: string }) {
                 { value: "calls", label: "Call log", count: st.calls },
               ]}
             />
+            <p className="num text-xs text-muted" title="Minutes on the line and the estimated cost. The demo makes no real calls.">
+              {st.approved} approved, {st.reached} reached, {plural(st.calls, "call")}, {Math.round(st.minutes)} min, about {cost(st.cost)}
+            </p>
           </div>
           {tab === "pipeline" && <Pipeline s={s} run={run} vendors={vendors} />}
           {tab === "results" && <ResultsTable s={s} run={run} set={set} />}
