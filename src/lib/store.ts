@@ -11,7 +11,7 @@ import { buildSeed } from "./seed";
 import type { AppState, Priority, Settings, Vendor } from "./types";
 
 const KEY = "vendor-scout-state";
-/** While no call is on the line the clock runs this many times faster, so waits pass in seconds. */
+/** While no call is on the line the clock runs at least this many times faster, so waits pass in seconds. */
 const IDLE_BOOST = 25;
 const TICK_MS = 250;
 

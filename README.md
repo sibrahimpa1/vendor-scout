@@ -20,6 +20,8 @@ What is real is everything around the calls:
 
 One part talks for real. With `NEXT_PUBLIC_VOICE_AGENT_ID` set, the "Talk to it" page connects the browser to the voice agent in ElevenLabs: you play the vendor, by microphone or by typing, and the row fills in while you answer. No phone number is involved. The agent id is public by design. The agent accepts sessions only from the addresses on its allowlist in ElevenLabs, and has a daily cap there.
 
+The "How to use" page in the app gives a five-step tour and says what each word on the screens means. A call in the demo plays in real time, and the wait between calls is skipped.
+
 The Plan page in the app has the game plan, the tools, the timeline, the costs and what the agent gives back in a person's time.
 
 ## Run it

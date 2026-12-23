@@ -309,9 +309,9 @@ export interface Activity {
 export interface AppState {
   version: number;
   seq: number;
-  /** Demo clock, epoch ms. Runs faster than real time while calls are in progress. */
+  /** Demo clock, epoch ms. Real time while a call is on the line, and waits between calls are skipped. */
   clock: number;
-  /** Demo seconds per real second. */
+  /** Demo seconds per real second while a call is on the line. 1 is real time. */
   speed: number;
   paused: boolean;
   settings: Settings;

@@ -15,7 +15,7 @@ import type { Activity, Answer, AppState, Call, Callback, FieldType, Priority, R
 
 export { hasResult };
 
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 /** False for a vendor an earlier run knew about but never dialled. */
 export const isCalled = (status: VendorStatus) => status !== "skipped" && status !== "held" && status !== "found";
@@ -36,7 +36,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export function emptyState(clock: number): AppState {
-  return { version: STATE_VERSION, seq: 1, clock, speed: 6, paused: false, settings: { ...DEFAULT_SETTINGS }, runs: [], vendors: [], calls: [], callbacks: [], dnc: [], activity: [] };
+  return { version: STATE_VERSION, seq: 1, clock, speed: 1, paused: false, settings: { ...DEFAULT_SETTINGS }, runs: [], vendors: [], calls: [], callbacks: [], dnc: [], activity: [] };
 }
 
 /** Statuses after which the agent does nothing more for a vendor. */

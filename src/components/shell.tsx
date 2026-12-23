@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardList, FastForward, LayoutDashboard, Mic, Pause, PhoneCall, PhoneIncoming, PhoneOutgoing, Play, Route, Settings2, Undo2 } from "lucide-react";
+import { BookOpen, ClipboardList, FastForward, LayoutDashboard, Mic, Pause, PhoneCall, PhoneIncoming, PhoneOutgoing, Play, Route, Settings2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -18,9 +18,10 @@ const NAV = [
   { href: "/runs", label: "Runs", icon: ClipboardList },
   { href: "/callbacks", label: "Callbacks", icon: Undo2 },
   { href: "/try", label: "Talk to it", icon: Mic },
+  { href: "/guide", label: "How to use", short: "Guide", icon: BookOpen },
   { href: "/plan", label: "Plan", icon: Route },
-  { href: "/settings", label: "Settings", icon: Settings2 },
-];
+  { href: "/settings", label: "Settings", icon: Settings2, bar: false },
+] as { href: string; label: string; short?: string; icon: typeof Mic; bar?: boolean }[];
 
 /** Runs also own the pages of their vendors and calls. */
 function isActive(path: string, href: string) {
@@ -78,8 +79,8 @@ function TabBar({ s }: { s: AppState | null }) {
   const n = handoffs(s);
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg lg:hidden" aria-label="Main">
-      <div className="mx-auto grid max-w-lg grid-cols-5">
-        {NAV.map(({ href, label, icon: Icon }) => {
+      <div className="mx-auto grid max-w-lg grid-cols-6">
+        {NAV.filter((n) => n.bar !== false).map(({ href, label, short, icon: Icon }) => {
           const active = isActive(path, href);
           return (
             <Link
@@ -93,7 +94,7 @@ function TabBar({ s }: { s: AppState | null }) {
                 <Icon size={20} className={active ? "text-accent" : undefined} aria-hidden="true" />
                 {href === "/callbacks" && n > 0 && <span className="num absolute -right-3 -top-1.5 min-w-4 rounded-full bg-warn-soft px-1 text-center text-[11px] leading-4 text-warn">{n}</span>}
               </span>
-              {label}
+              {short ?? label}
             </Link>
           );
         })}
@@ -158,7 +159,7 @@ function DemoClock({ s, compact = false }: { s: AppState; compact?: boolean }) {
         className="flex h-11 items-center gap-1.5 rounded-xl px-2 text-[11px] text-faint transition-colors hover:bg-surface-2 hover:text-ink"
       >
         {s.paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
-        <span className="num">{formatTime(s.clock, tz)}</span>
+        <span className="num whitespace-nowrap">{formatTime(s.clock, tz)}</span>
       </button>
     );
   return (
@@ -195,7 +196,10 @@ function DemoClock({ s, compact = false }: { s: AppState; compact?: boolean }) {
           </button>
         </div>
       </div>
-      <div role="group" aria-label="Demo speed" className="mt-3 grid grid-cols-3 gap-0.5 rounded-xl border border-line bg-surface p-1">
+      <div className="mt-3 text-[11px] text-faint" id="speed-label">
+        Calls play at
+      </div>
+      <div role="group" aria-labelledby="speed-label" className="mt-1 grid grid-cols-3 gap-0.5 rounded-xl border border-line bg-surface p-1">
         {SPEEDS.map((x) => (
           <button
             key={x}
@@ -204,7 +208,8 @@ function DemoClock({ s, compact = false }: { s: AppState; compact?: boolean }) {
             onClick={() => actions.setSpeed(x)}
             className={cx("num min-h-8 cursor-pointer rounded-lg text-xs transition-colors duration-150", s.speed === x ? "bg-surface-3 text-ink" : "text-faint hover:text-ink")}
           >
-            {x === 1 ? "Real time" : `${x}× faster`}
+            {x === 1 ? "Real time" : `${x}×`}
+            {x !== 1 && <span className="sr-only"> faster</span>}
           </button>
         ))}
       </div>
@@ -214,6 +219,7 @@ function DemoClock({ s, compact = false }: { s: AppState; compact?: boolean }) {
 
 export function Shell({ children }: { children: ReactNode }) {
   const s = useApp();
+  const path = usePathname();
   const live = s ? s.calls.filter(isLive).length : 0;
   return (
     <div className="min-h-screen lg:flex">
@@ -223,11 +229,11 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className="sidebar sticky top-0 z-20 border-b border-line bg-bg/85 backdrop-blur lg:h-screen lg:w-[264px] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:bg-panel lg:backdrop-blur-none">
         <div className="flex h-full flex-col lg:h-auto lg:min-h-full">
           <div className="flex items-center justify-between pr-3 lg:pr-0">
-            <Link href="/" className="flex items-center gap-3 px-4 py-3 sm:px-6 lg:px-5 lg:pb-5 lg:pt-6">
+            <Link href="/" aria-label="Vendor Scout, overview" className="flex items-center gap-3 px-4 py-3 sm:px-6 lg:px-5 lg:pb-5 lg:pt-6">
               <span className="hero-card flex h-10 w-10 shrink-0 items-center justify-center !rounded-xl text-white">
                 <LogoMark size={20} />
               </span>
-              <div className="leading-tight">
+              <div className="leading-tight max-[379px]:hidden">
                 <div className="display whitespace-nowrap text-[17px] text-ink">Vendor Scout</div>
                 <div className="hidden whitespace-nowrap text-[11px] text-faint sm:block">Voice agent for sourcing</div>
               </div>
@@ -237,13 +243,16 @@ export function Shell({ children }: { children: ReactNode }) {
                 Demo
               </span>
               {live > 0 && (
-                <span className="flex items-center gap-1.5 px-1 text-[11px] text-muted">
+                <span className="flex items-center gap-1.5 px-1 text-[11px] text-muted max-[429px]:hidden">
                   <span className="live-dot" />
                   <span className="num">{live}</span>
                   <span className="sr-only">calls on the line</span>
                 </span>
               )}
               {s && <DemoClock s={s} compact />}
+              <Link href="/settings" aria-label="Settings" aria-current={path.startsWith("/settings") ? "page" : undefined} className="flex h-11 w-9 items-center justify-center rounded-xl text-faint transition-colors hover:bg-surface-2 hover:text-ink">
+                <Settings2 size={17} aria-hidden="true" />
+              </Link>
             </div>
           </div>
           <div className="eyebrow mb-2 mt-2 hidden px-6 lg:block">Menu</div>
