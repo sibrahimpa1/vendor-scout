@@ -84,6 +84,22 @@ export function cleanPlaces(raw: RawPlace[]): PlaceSearch {
   return { vendors: [...seen.values()], listings: raw.length, duplicates, noPhone, closed };
 }
 
+/** The middle of a city, for distances. Null when the provider does not know it: the search still works. */
+export async function cityCentre(q: { city: string; state: string }, cfg: { apiKey: string; fetchImpl?: typeof fetch }): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const res = await (cfg.fetchImpl ?? fetch)(URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Goog-Api-Key": cfg.apiKey, "X-Goog-FieldMask": "places.location" },
+      body: JSON.stringify({ textQuery: `${q.city}, ${q.state}`, pageSize: 1, regionCode: "US", languageCode: "en" }),
+    });
+    if (!res.ok) return null;
+    const at = ((await res.json()) as { places?: RawPlace[] }).places?.[0]?.location;
+    return typeof at?.latitude === "number" && typeof at.longitude === "number" ? { lat: at.latitude, lng: at.longitude } : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function searchPlaces(
   q: { what: string; city: string; state: string; pages?: number },
   cfg: { apiKey: string; fetchImpl?: typeof fetch },

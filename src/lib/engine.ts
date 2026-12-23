@@ -4,6 +4,7 @@
 // and in the tests. In a live build the "start a call" step becomes a request to the voice platform
 // and "a call ended" becomes its webhook; the scheduling around them stays as it is here.
 
+import { vendorsFromListings, type Found } from "./listings";
 import { plural } from "./fmt";
 import { defaultNeeds, getSet, jobLine } from "./question-sets";
 import { blockReason, formatWhen, nextWindowOpen, shopWindow } from "./rules";
@@ -63,6 +64,8 @@ export interface NewRun {
   /** Stop once this many vendors qualify. Default: the set's. 0 calls everyone. */
   target?: number;
   priority?: Priority;
+  /** Real listings from the places provider. Without them the demo directory is used. */
+  found?: Found;
 }
 
 const whole = (n: unknown, min: number, max: number, fallback: number) => (typeof n === "number" && Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : fallback);
@@ -99,7 +102,8 @@ export function createRun(s: AppState, input: NewRun): Run {
     searchStats: { listings: 0, duplicates: 0, noPhone: 0 },
   };
   run.job = jobLine(set, run.location.city, run.qty);
-  const found = generateVendors(run, set, () => id(s, "v"));
+  const found = input.found ? vendorsFromListings(run, input.found, s.settings.company, () => id(s, "v")) : generateVendors(run, set, () => id(s, "v"));
+  if (input.found) run.live = true;
   run.searchStats = found.stats;
   for (const v of found.vendors) {
     // What an earlier run learned about the same vendor comes along, and a dead end stays unticked.
@@ -111,14 +115,15 @@ export function createRun(s: AppState, input: NewRun): Run {
   }
   s.runs.unshift(run);
   s.vendors.push(...found.vendors);
-  log(s, { runId: run.id, vendorId: null, callId: null, tone: "accent", text: `Search near ${run.location.city}, ${run.location.state}: ${found.vendors.length} vendors with a phone number, ${found.stats.duplicates} duplicate listings merged.` });
+  log(s, { runId: run.id, vendorId: null, callId: null, tone: "accent", text: `Search near ${run.location.city}, ${run.location.state}: ${found.vendors.length} ${run.live ? "real businesses" : "vendors"} with a phone number, ${found.stats.duplicates} duplicate listings merged.` });
   return run;
 }
 
 /** The reviewer approved the list: ticked vendors go into the queue. */
 export function launchRun(s: AppState, runId: string) {
   const run = s.runs.find((r) => r.id === runId);
-  if (!run || run.status !== "draft") return;
+  // Real listings are never dialled by the demo: nothing can play their side of a call.
+  if (!run || run.status !== "draft" || run.live) return;
   const vendors = s.vendors.filter((v) => v.runId === runId);
   for (const v of vendors) {
     if (onDnc(s, v.phone)) v.selected = false;

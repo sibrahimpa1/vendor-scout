@@ -24,7 +24,8 @@ export function Overview() {
   const todos: { key: string; title: string; text: string; href: string; action: string }[] = [];
   for (const r of s.runs) {
     const t = stats.get(r.id)!;
-    if (r.status === "draft") {
+    // A list of real businesses has nothing to approve: the demo does not call them.
+    if (r.status === "draft" && !r.live) {
       const found = s.vendors.filter((v) => v.runId === r.id);
       todos.push({ key: r.id, title: "Approve the list", text: `${r.name}: ${plural(found.length, "vendor")} found, ${found.filter((v) => v.selected).length} ticked. Nobody is called before you approve.`, href: `/runs/${r.id}`, action: "Approve" });
     } else if (r.status === "completed" && t.needsCheck > 0) {

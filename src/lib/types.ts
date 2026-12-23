@@ -268,7 +268,9 @@ export interface Run {
   startedAt: number | null;
   completedAt: number | null;
   /** Listings merged or dropped by the search step, for the summary line. */
-  searchStats: { listings: number; duplicates: number; noPhone: number };
+  searchStats: { listings: number; duplicates: number; noPhone: number; /** Real listings beyond the radius. */ outside?: number };
+  /** The vendors are real listings. The demo never dials them, so the run stays at the approval step. */
+  live?: boolean;
 }
 
 export interface Settings {

@@ -55,7 +55,7 @@ Next.js (App Router), React, TypeScript and Tailwind.
 
 ## Going live
 
-The adapters for the live services are written against each provider's documented API and tested with mocked responses. They have not been run against live accounts yet: that is the first week of the build.
+The adapters for the live services are written against each provider's documented API and tested with mocked responses. The vendor search has run against a real Google Places key. The others have not been run against live accounts yet: that is the first week of the build.
 
 | Step | Service | Code |
 | --- | --- | --- |
@@ -65,6 +65,8 @@ The adapters for the live services are written against each provider's documente
 | Fill the table | Claude API, structured output | `src/lib/providers/extract.ts` |
 
 Copy `.env.example` to `.env.local` and fill in what you have. Settings in the app shows which services have a key on the server. It shows yes or no, never a value.
+
+With `GOOGLE_PLACES_API_KEY` set, the New run form offers real businesses next to the sample vendors (`/api/vendors/find`). A list of real businesses stops at the approval step: the demo has nobody to play their side of a call, and it never dials a real number. That route only reads public listings, so it is open to the app's own pages, with one page of results per search, each answer kept for a day and a ceiling of 30 searches a day per server. Set a daily quota on the key in Google Cloud as the hard limit.
 
 Three things stay in place however the keys are set:
 

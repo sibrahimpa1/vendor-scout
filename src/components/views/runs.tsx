@@ -3,7 +3,7 @@
 import { ArrowRight, ClipboardList, MapPin, Plus, Search, Target } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PageSkeleton } from "@/components/shell";
 import { Bar, Card, CardHeader, IntroStat, PageIntro, Pill, cx, primaryButton } from "@/components/ui";
 import { ago, cost, plural } from "@/lib/fmt";
@@ -11,6 +11,7 @@ import { METROS, locationLabel, parseLocation, tzAbbr } from "@/lib/geo";
 import { QUESTION_SETS, defaultNeeds, fill, getSet, jobLine } from "@/lib/question-sets";
 import { hourLabel } from "@/lib/rules";
 import { actions, useApp } from "@/lib/store";
+import type { Found } from "@/lib/listings";
 import type { Priority, Run } from "@/lib/types";
 import { runStats } from "@/lib/view";
 
@@ -21,8 +22,9 @@ const RUN_STATUS: Record<Run["status"], { label: string; tone: "neutral" | "good
   completed: { label: "Finished", tone: "good" },
 };
 
-export function RunStatusPill({ status }: { status: Run["status"] }) {
-  const m = RUN_STATUS[status];
+export function RunStatusPill({ status, live }: { status: Run["status"]; live?: boolean }) {
+  // Real listings stay at the approval step: the demo does not dial them.
+  const m = live && status === "draft" ? { label: "Real listings, not called", tone: "accent" as const } : RUN_STATUS[status];
   return <Pill tone={m.tone}>{m.label}</Pill>;
 }
 
@@ -56,7 +58,7 @@ export function Runs() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="display text-lg text-ink">{run.name}</h2>
-                  <RunStatusPill status={run.status} />
+                  <RunStatusPill status={run.status} live={run.live} />
                 </div>
                 <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                   <span className="inline-flex items-center gap-1">
@@ -134,6 +136,16 @@ export function NewRun() {
   const [maxDays, setMaxDays] = useState("");
   const [target, setTarget] = useState(QUESTION_SETS[0].defaultTarget);
   const [priority, setPriority] = useState<Priority>("balanced");
+  const [source, setSource] = useState<"demo" | "places">("demo");
+  const [connected, setConnected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    fetch("/api/status")
+      .then((r) => r.json())
+      .then((d: { integrations: { key: string; connected: boolean }[] }) => setConnected(d.integrations.some((i) => i.key === "places" && i.connected)))
+      .catch(() => setConnected(false));
+  }, []);
   if (!s) return <PageSkeleton />;
 
   const location = parseLocation(place);
@@ -146,11 +158,28 @@ export function NewRun() {
     setNeeds(defaultNeeds(getSet(id)));
     setTarget(getSet(id).defaultTarget);
   };
-  const submit = (e: React.FormEvent) => {
+  const real = source === "places" && connected;
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!location || units == null) return;
-    const id = actions.newRun({ location, radiusMi: radius, setId, qty: units, needs, maxPrice: positive(maxPrice), maxDays: positive(maxDays), target, priority });
-    router.push(`/runs/${id}`);
+    if (!location || units == null || busy) return;
+    const input = { location, radiusMi: radius, setId, qty: units, needs, maxPrice: positive(maxPrice), maxDays: positive(maxDays), target, priority };
+    if (!real) {
+      router.push(`/runs/${actions.newRun(input)}`);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/vendors/find", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ location: locationLabel(location), questionSet: setId }) });
+      const found = (await res.json().catch(() => null)) as (Found & { error?: string }) | null;
+      if (!res.ok || !found || !Array.isArray(found.vendors)) setError(found?.error ?? "The search did not go through. Try again, or use the sample vendors.");
+      else if (!found.vendors.length) setError(`No business with a phone number was found near ${locationLabel(location)}. Try another city, or use the sample vendors.`);
+      else router.push(`/runs/${actions.newRun({ ...input, found })}`);
+    } catch {
+      setError("The search did not go through. Try again, or use the sample vendors.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -207,6 +236,21 @@ export function NewRun() {
                       <span className="mt-2 block text-[11px] text-faint">{plural(q.fields.length, "question")}</span>
                     </label>
                   ))}
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend className="text-[13px] font-medium text-ink">Vendors</legend>
+                <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label className={choice(!real)}>
+                    <input type="radio" name="source" value="demo" checked={!real} onChange={() => setSource("demo")} className="sr-only" />
+                    <span className="block text-[13px] font-medium text-ink">Sample vendors</span>
+                    <span className="block text-xs text-muted">Invented shops, so the calls can be played</span>
+                  </label>
+                  <label className={cx(choice(real), !connected && "cursor-not-allowed opacity-60")}>
+                    <input type="radio" name="source" value="places" checked={real} disabled={!connected} onChange={() => setSource("places")} className="sr-only" />
+                    <span className="block text-[13px] font-medium text-ink">Real businesses</span>
+                    <span className="block text-xs text-muted">{connected ? "From Google Places. Listed, not called in this demo" : "Google Places is not connected on this server"}</span>
+                  </label>
                 </div>
               </fieldset>
             </div>
@@ -287,9 +331,11 @@ export function NewRun() {
                 </fieldset>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-                <p className="text-xs text-faint">Demo: the vendors are invented. The live build searches Google Places.</p>
-                <button type="submit" disabled={!location || units == null} className={primaryButton}>
-                  <Search size={16} aria-hidden="true" /> Search vendors
+                <p role="status" className={cx("min-w-0 flex-1 text-xs", error ? "text-warn" : "text-faint")}>
+                  {error || (real ? "Real businesses from Google Places. This demo lists them and calls nobody." : "The vendors are invented, so the demo can play their calls.")}
+                </p>
+                <button type="submit" disabled={!location || units == null || busy} className={primaryButton}>
+                  <Search size={16} aria-hidden="true" /> {busy ? "Searching" : "Search vendors"}
                 </button>
               </div>
             </div>

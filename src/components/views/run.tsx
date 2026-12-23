@@ -123,7 +123,11 @@ function Approval({ s, run, vendors }: { s: AppState; run: Run; vendors: Vendor[
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Card className="rise lg:col-span-2">
-        <CardHeader title="Vendors found" icon={<Users />} eyebrow={`${run.searchStats.listings} listings: ${run.searchStats.duplicates} duplicates merged, ${run.searchStats.noPhone} without a phone left out`} />
+        <CardHeader
+          title="Vendors found"
+          icon={<Users />}
+          eyebrow={`${run.live ? "Google Places, " : ""}${run.searchStats.listings} listings: ${run.searchStats.duplicates} duplicates merged, ${run.searchStats.noPhone} without a phone left out${run.searchStats.outside ? `, ${run.searchStats.outside} beyond ${run.radiusMi} mi left out` : ""}`}
+        />
         <div className="overflow-x-auto border-t border-line">
           <table className="w-full min-w-[640px] text-[13px]">
             <thead>
@@ -177,8 +181,8 @@ function Approval({ s, run, vendors }: { s: AppState; run: Run; vendors: Vendor[
                     <Td right>
                       <span className="num inline-flex items-center gap-1 text-muted">
                         <Star size={11} className="text-warn" aria-hidden="true" />
-                        {v.rating.toFixed(1)}
-                        <span className="text-faint">({v.reviews})</span>
+                        {v.reviews ? v.rating.toFixed(1) : "None"}
+                        {v.reviews > 0 && <span className="text-faint">({v.reviews})</span>}
                       </span>
                     </Td>
                     <Td right>
@@ -193,13 +197,14 @@ function Approval({ s, run, vendors }: { s: AppState; run: Run; vendors: Vendor[
       </Card>
       <div className="space-y-4">
         <section className="hero-card rise p-5">
-          <div className="text-xs text-[var(--on-hero-muted)]">Ready to call</div>
+          <div className="text-xs text-[var(--on-hero-muted)]">{run.live ? "Real businesses" : "Ready to call"}</div>
           <div className="display mt-1 text-[34px] leading-none">{plural(picked.length, "vendor")}</div>
           <p className="mt-2 text-[13px] leading-snug text-[var(--on-hero-muted)]">
             About {Math.round(estMin)} minutes on the line, about {cost(estMin * COST_PER_MIN)} at {Math.round(COST_PER_MIN * 100)} cents a minute.
             {run.target > 0 ? ` Less if ${run.target} can do the job early: the calls stop there.` : ""}
           </p>
-          <button type="button" onClick={() => actions.launch(run.id)} disabled={!picked.length} className="mt-4 inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-[#2b1f86] transition-[filter] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60">
+          {run.live && <p className="mt-2 text-[13px] leading-snug text-[var(--on-hero-muted)]">This demo does not dial real numbers, so the run stops here. In the pilot this button starts the calls.</p>}
+          <button type="button" onClick={() => actions.launch(run.id)} disabled={!picked.length || run.live} className="mt-4 inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-medium text-[#2b1f86] transition-[filter] hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-60">
             <PhoneCall size={16} aria-hidden="true" /> Start calling
           </button>
         </section>
@@ -390,7 +395,9 @@ function RunSteps({ run, st, tab, onReview }: { run: Run; st: RunStats; tab: Tab
   const at = run.status === "draft" ? 1 : run.status === "completed" ? (reviewed ? 4 : 3) : 2;
   const line =
     run.status === "draft"
-      ? "Tick who to call, then start. Nobody is called before that."
+      ? run.live
+        ? "Real listings from Google Places. This demo does not dial real numbers, so the run stops at this list."
+        : "Tick who to call, then start. Nobody is called before that."
       : run.status === "paused"
         ? "Paused. Calls on the line finish, and no new call starts."
         : run.status === "running"
@@ -453,7 +460,7 @@ export function RunView({ id }: { id: string }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="display text-[28px] leading-tight text-ink">{run.name}</h1>
-            <RunStatusPill status={run.status} />
+            <RunStatusPill status={run.status} live={run.live} />
           </div>
           <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
             <span className="inline-flex items-center gap-1.5">
