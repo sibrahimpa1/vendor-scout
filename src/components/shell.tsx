@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ClipboardList, FastForward, LayoutDashboard, Mic, Pause, PhoneCall, PhoneIncoming, PhoneOutgoing, Play, Route, Settings2, Undo2 } from "lucide-react";
+import { BookOpen, ChevronRight, ClipboardList, FastForward, LayoutDashboard, Mic, Pause, PhoneCall, PhoneIncoming, PhoneOutgoing, Play, Route, Settings2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -14,11 +14,11 @@ import { callSeconds } from "@/lib/view";
 import { LogoMark, cx } from "./ui";
 
 const NAV = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
+  { href: "/", label: "How to use", short: "Guide", icon: BookOpen },
+  { href: "/overview", label: "Overview", icon: LayoutDashboard },
   { href: "/runs", label: "Runs", icon: ClipboardList },
   { href: "/callbacks", label: "Callbacks", icon: Undo2 },
   { href: "/try", label: "Talk to it", icon: Mic },
-  { href: "/guide", label: "How to use", short: "Guide", icon: BookOpen },
   { href: "/plan", label: "Plan", icon: Route },
   { href: "/settings", label: "Settings", icon: Settings2, bar: false },
 ] as { href: string; label: string; short?: string; icon: typeof Mic; bar?: boolean }[];
@@ -146,7 +146,7 @@ function Lines({ s }: { s: AppState }) {
 
 const SPEEDS = [1, 6, 20];
 
-/** The demo clock: what time it is in the demo, how fast it runs, pause and skip. */
+/** The demo clock: the time in the simulation and pause. Speed and skip sit behind a disclosure. */
 function DemoClock({ s, compact = false }: { s: AppState; compact?: boolean }) {
   const tz = "America/New_York";
   const waiting = nextEventAt(s) != null;
@@ -162,57 +162,57 @@ function DemoClock({ s, compact = false }: { s: AppState; compact?: boolean }) {
         <span className="num whitespace-nowrap">{formatTime(s.clock, tz)}</span>
       </button>
     );
+  const speedLabel = (x: number) => (x === 1 ? "Real time" : `${x}×`);
   return (
     <div>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[11px] text-faint">Demo clock · {formatDay(s.clock, tz)}</div>
-          <div className="num display text-[18px] leading-tight text-ink">
-            {formatTime(s.clock, tz)} <span className="font-sans text-[11px] font-normal text-faint">{tzAbbr(tz, s.clock)}</span>
+          <div className="text-[11px] text-faint">Simulated time</div>
+          <div className="num whitespace-nowrap text-sm font-medium text-ink">
+            {formatDay(s.clock, tz).split(",")[0]} {formatTime(s.clock, tz)} <span className="text-[11px] font-normal text-faint">{tzAbbr(tz, s.clock)}</span>
           </div>
         </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => actions.skip()}
-            disabled={!waiting}
-            title="Skip to the next call"
-            aria-label="Skip to the next call"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-line text-faint transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <FastForward size={15} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => actions.setPaused(!s.paused)}
-            title={s.paused ? "Resume" : "Pause"}
-            aria-label={s.paused ? "Resume the demo clock" : "Pause the demo clock"}
-            className={cx(
-              "flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border transition-colors",
-              s.paused ? "border-transparent bg-accent-solid text-white" : "border-line text-faint hover:border-line-strong hover:text-ink",
-            )}
-          >
-            {s.paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
-          </button>
+        <button
+          type="button"
+          onClick={() => actions.setPaused(!s.paused)}
+          title={s.paused ? "Resume the simulation" : "Pause the simulation"}
+          aria-label={s.paused ? "Resume the demo clock" : "Pause the demo clock"}
+          className={cx(
+            "flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border transition-colors",
+            s.paused ? "border-transparent bg-accent-solid text-white" : "border-line text-faint hover:border-line-strong hover:text-ink",
+          )}
+        >
+          {s.paused ? <Play size={15} aria-hidden="true" /> : <Pause size={15} aria-hidden="true" />}
+        </button>
+      </div>
+      <details className="group mt-1.5">
+        <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1 text-[11px] text-faint transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+          <ChevronRight size={12} className="transition-transform duration-150 group-open:rotate-90" aria-hidden="true" />
+          Speed: {speedLabel(s.speed)}
+        </summary>
+        <div role="group" aria-label="How fast the simulated calls play" className="mt-1 grid grid-cols-3 gap-0.5 rounded-xl border border-line bg-surface p-1">
+          {SPEEDS.map((x) => (
+            <button
+              key={x}
+              type="button"
+              aria-pressed={s.speed === x}
+              onClick={() => actions.setSpeed(x)}
+              className={cx("num min-h-8 cursor-pointer rounded-lg text-xs transition-colors duration-150", s.speed === x ? "bg-surface-3 text-ink" : "text-faint hover:text-ink")}
+            >
+              {speedLabel(x)}
+              {x !== 1 && <span className="sr-only"> faster</span>}
+            </button>
+          ))}
         </div>
-      </div>
-      <div className="mt-3 text-[11px] text-faint" id="speed-label">
-        Calls play at
-      </div>
-      <div role="group" aria-labelledby="speed-label" className="mt-1 grid grid-cols-3 gap-0.5 rounded-xl border border-line bg-surface p-1">
-        {SPEEDS.map((x) => (
-          <button
-            key={x}
-            type="button"
-            aria-pressed={s.speed === x}
-            onClick={() => actions.setSpeed(x)}
-            className={cx("num min-h-8 cursor-pointer rounded-lg text-xs transition-colors duration-150", s.speed === x ? "bg-surface-3 text-ink" : "text-faint hover:text-ink")}
-          >
-            {x === 1 ? "Real time" : `${x}×`}
-            {x !== 1 && <span className="sr-only"> faster</span>}
-          </button>
-        ))}
-      </div>
+        <button
+          type="button"
+          onClick={() => actions.skip()}
+          disabled={!waiting}
+          className="mt-2 flex min-h-8 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line text-[11px] text-muted transition-colors hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <FastForward size={12} aria-hidden="true" /> Skip to the next call
+        </button>
+      </details>
     </div>
   );
 }
@@ -229,7 +229,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className="sidebar sticky top-0 z-20 border-b border-line bg-bg/85 backdrop-blur lg:h-screen lg:w-[264px] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:bg-panel lg:backdrop-blur-none">
         <div className="flex h-full flex-col lg:h-auto lg:min-h-full">
           <div className="flex items-center justify-between pr-3 lg:pr-0">
-            <Link href="/" aria-label="Vendor Scout, overview" className="flex items-center gap-3 px-4 py-3 sm:px-6 lg:px-5 lg:pb-5 lg:pt-6">
+            <Link href="/" aria-label="Vendor Scout, first screen" className="flex items-center gap-3 px-4 py-3 sm:px-6 lg:px-5 lg:pb-5 lg:pt-6">
               <span className="hero-card flex h-10 w-10 shrink-0 items-center justify-center !rounded-xl text-white">
                 <LogoMark size={20} />
               </span>
@@ -260,10 +260,10 @@ export function Shell({ children }: { children: ReactNode }) {
           {s && <Lines s={s} />}
           <div className="mt-auto hidden p-4 pt-6 lg:block">
             <div className="rounded-2xl border border-line bg-surface-2/50 p-4">
-              {s ? <DemoClock s={s} /> : <div className="h-[92px]" />}
+              {s ? <DemoClock s={s} /> : <div className="h-[76px]" />}
               <p className="mt-3 flex items-start gap-2 text-[11px] leading-snug text-faint">
                 <PhoneCall size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
-                Demo. The vendors are invented and the calls are simulated. No real number is dialled.
+                Demo. The vendors are invented and their calls are simulated, on the demo&rsquo;s own clock. No real number is dialled.
               </p>
             </div>
           </div>

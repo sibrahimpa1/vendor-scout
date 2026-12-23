@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { Overview } from "@/components/views/overview";
+import { Guide } from "@/components/views/guide";
 
-export const metadata: Metadata = { title: "Overview" };
+export const metadata: Metadata = { title: "How to use" };
 
+/** The first screen: how to click through the demo. The working screens start at /overview. */
 export default function Page() {
-  return <Overview />;
+  return <Guide />;
 }

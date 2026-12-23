@@ -51,7 +51,7 @@ export function Overview() {
           <p className="mt-1 text-sm leading-relaxed text-muted">The agent searches a US location, phones the vendors with your questions and fills one table for a person to review.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/guide" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 text-sm text-ink transition-colors hover:border-accent/60 hover:text-accent">
+          <Link href="/" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-line-strong bg-surface px-4 text-sm text-ink transition-colors hover:border-accent/60 hover:text-accent">
             <BookOpen size={15} aria-hidden="true" /> How to use this demo
           </Link>
           <Link href="/runs/new" className={primaryButton}>

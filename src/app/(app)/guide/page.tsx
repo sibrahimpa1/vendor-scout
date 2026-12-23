@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { Guide } from "@/components/views/guide";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "How to use" };
-
+/** The guide moved to the first screen. Old links still land on it. */
 export default function Page() {
-  return <Guide />;
+  redirect("/");
 }

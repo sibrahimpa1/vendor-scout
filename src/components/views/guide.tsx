@@ -26,7 +26,7 @@ const TOUR: { title: string; text: string; href: string; go: string }[] = [
   {
     title: "Watch a call",
     text: "Overview shows the run that is calling now. Click a call on the line to read it as it happens.",
-    href: "/",
+    href: "/overview",
     go: "Open Overview",
   },
   {
@@ -44,7 +44,7 @@ const TOUR: { title: string; text: string; href: string; go: string }[] = [
 ];
 
 const SCREENS: { name: string; href: string; text: string }[] = [
-  { name: "Overview", href: "/", text: "What is waiting for a person, the run that is calling now, and the latest results." },
+  { name: "Overview", href: "/overview", text: "What is waiting for a person, the run that is calling now, and the latest results." },
   { name: "Runs", href: "/runs", text: "Every search, with its own page. A run page has four tabs: Summary, Progress (each vendor's state), Review table (every answer) and Call log (every call, with its transcript)." },
   { name: "Callbacks", href: "/callbacks", text: "Calls still owed: a vendor asked to be called at a set time, rang back after a voicemail, or asked for a person." },
   { name: "Talk to it", href: "/try", text: "A live conversation with the real agent, in your browser. No phone number is used." },
@@ -156,7 +156,7 @@ export function Guide() {
             {[
               ["Simulated", "The sample vendors and their calls. No real number is dialled anywhere in this demo."],
               ["Real", "The agent on the Talk to it page, the search for real businesses, and the rules around every call: calling hours, attempts, callbacks, do not call, the fit checks and the ranking."],
-              ["The clock", "The demo keeps its own clock, on a weekday inside calling hours, so there is always something to call. A call plays in real time. The wait between calls is skipped. The buttons under the clock play calls 6 or 20 times faster."],
+              ["The clock", "The demo keeps its own clock, on a weekday inside calling hours, so there is always something to call. A call plays in real time. The wait between calls is skipped. \"Speed\" under the clock plays calls 6 or 20 times faster."],
               ["Your changes", "Runs you start and rows you approve stay in this browser only. Settings has a button that starts the demo again."],
             ].map(([k, v]) => (
               <div key={k} className="border-b border-line px-5 py-3 last:border-b-0">

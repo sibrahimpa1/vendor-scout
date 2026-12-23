@@ -13,7 +13,7 @@ export default function PageError({ retry }: { error: unknown; retry: () => void
   const router = useRouter();
   const startAgain = () => {
     actions.reset();
-    router.push("/");
+    router.push("/overview");
     retry();
   };
   return (

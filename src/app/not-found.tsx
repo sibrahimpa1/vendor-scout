@@ -13,7 +13,7 @@ export default function NotFound() {
         <h1 className="display mt-4 text-[28px] leading-tight text-ink">Page not found</h1>
         <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted">This page does not exist, or the link is wrong.</p>
         <div className="mt-6 flex justify-center">
-          <Link href="/" className={secondaryButton}>
+          <Link href="/overview" className={secondaryButton}>
             Back to Overview
           </Link>
         </div>
