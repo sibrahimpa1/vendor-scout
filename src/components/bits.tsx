@@ -70,7 +70,7 @@ function TurnRow({ turn, index, highlight, fresh }: { turn: Turn; index: number;
       >
         {isAgent ? <Bot size={14} /> : <Store size={13} />}
       </span>
-      <div className={cx("max-w-[82%] min-w-0", isAgent ? "" : "text-right")}>
+      <div className={cx("max-w-[82%] min-w-0 [overflow-wrap:anywhere]", isAgent ? "" : "text-right")}>
         <div className="text-[11px] text-faint">{isAgent ? "Agent" : "Vendor"}</div>
         <p
           className={cx(
@@ -167,7 +167,7 @@ export function Fact({ label, children }: { label: string; children: React.React
   return (
     <div className="flex items-baseline justify-between gap-4 py-2 text-[13px]">
       <dt className="shrink-0 text-faint">{label}</dt>
-      <dd className="min-w-0 text-right text-ink">{children}</dd>
+      <dd className="min-w-0 text-right text-ink [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }

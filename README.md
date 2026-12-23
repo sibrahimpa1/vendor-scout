@@ -6,7 +6,7 @@ This repository is a working demo of that product and the plan for building the 
 
 ## What runs here
 
-The demo runs in the browser with no keys and no account. The vendors are invented, their phone numbers are fictional 555 numbers, and the calls are scripted conversations played on a fast clock. No real number is dialled.
+The demo runs in the browser with no keys and no account. The vendors are invented, their phone numbers are fictional 555 numbers, and the calls are scripted conversations played in real time, with the waits between calls skipped. No real number is dialled.
 
 What is real is everything around the calls:
 

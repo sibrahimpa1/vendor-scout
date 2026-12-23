@@ -209,7 +209,7 @@ export const GUARDRAILS: { title: string; detail: string }[] = [
 
 export const DEMO_VS_LIVE: { part: string; demo: string; live: string }[] = [
   { part: "Vendor search", demo: "Sample vendors with fictional 555 numbers. Real listings from Google Places are an option, and stop at the approval list", live: "Google Places for every search, with duplicates merged" },
-  { part: "Phone calls", demo: "Scripted conversations played on a fast clock. On the Talk to it page the real agent talks, in the browser", live: "ElevenLabs agent over a Twilio number. The dial request and the signed webhook are written and tested" },
+  { part: "Phone calls", demo: "Scripted conversations played in real time, with the waits between calls skipped. On the Talk to it page the real agent talks, in the browser", live: "ElevenLabs agent over a Twilio number. The dial request and the signed webhook are written and tested" },
   { part: "Calling hours, attempts, do-not-call, lines", demo: "Real: the same rules engine, covered by tests", live: "The same code" },
   { part: "Callbacks and voicemail", demo: "Real logic, simulated vendors ringing back", live: "The same logic, real inbound calls" },
   { part: "Answers in the table", demo: "Taken from the scripted call, with the quote", live: "Claude reads the transcript and returns each value with its quote. A quote that is not in the call, or a price that is not in the quote, is marked for checking" },

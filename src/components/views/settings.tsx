@@ -183,18 +183,18 @@ export function SettingsView() {
                     <div className="text-[13px] text-ink">{i.name}</div>
                     <div className="text-xs leading-snug text-muted">{i.role}</div>
                   </div>
-                  <Pill tone={i.connected ? "good" : "neutral"}>{i.connected ? "Key set" : "Simulated"}</Pill>
+                  {i.key === "voice" && !i.connected && process.env.NEXT_PUBLIC_VOICE_AGENT_ID ? <Pill tone="accent">In the browser</Pill> : <Pill tone={i.connected ? "good" : "neutral"}>{i.connected ? "Key set" : "Simulated"}</Pill>}
                 </li>
               ))}
               {integrations == null && <li className="px-5 py-6 text-center text-sm text-faint">Checking…</li>}
             </ul>
-            {integrations != null && <p className="border-t border-line px-5 py-3 text-xs leading-snug text-faint">{integrations.some((i) => i.connected) ? "A key is set on the server for the services marked. The screens in this demo still play simulated calls." : "No keys on this server, so search and calls are simulated."}</p>}
+            {integrations != null && <p className="border-t border-line px-5 py-3 text-xs leading-snug text-faint">{integrations.some((i) => i.connected) ? "A key is set on the server for the services marked. The agent on the Talk to it page is real and runs in the browser. The calls in the runs are simulated." : "No keys on this server, so search and calls are simulated."}</p>}
           </Card>
 
           <Card className="rise">
             <CardHeader title="Demo data" icon={<RotateCcw />} />
             <div className="px-5 pb-5">
-              <p className="text-[13px] leading-snug text-muted">Kept in this browser only. Starting again restores one finished run and one in progress.</p>
+              <p className="text-[13px] leading-snug text-muted">Kept in this browser only. Starting again restores two finished runs and one in progress.</p>
               <button
                 type="button"
                 onClick={() => {

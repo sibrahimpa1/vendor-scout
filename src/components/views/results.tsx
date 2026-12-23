@@ -117,6 +117,18 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
   const [sort, setSort] = useState<Sort>("rank");
   const [open, setOpen] = useState<{ vendorId: string; field: string } | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  // The table is wider than most screens. Say so, because the pinned Review column hides the cut.
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const [wider, setWider] = useState(false);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = () => setWider(el.scrollWidth > el.clientWidth + 8);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [filter]);
   const close = () => {
     setOpen(null);
     trigger.current?.focus();
@@ -166,7 +178,7 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
         </div>
       </div>
 
-      <p className="px-5 pb-3 text-xs text-faint">Click a value to see the vendor&apos;s words behind it, or to correct it.</p>
+      <p className="px-5 pb-3 text-xs text-faint">Click a value to see the vendor&apos;s words behind it, or to correct it.{wider && <> Scroll the table sideways for all {set.fields.length} answers.</>}</p>
 
       {rows.length + rest.length === 0 ? (
         <Empty>
@@ -182,7 +194,7 @@ export function ResultsTable({ s, run, set }: { s: AppState; run: Run; set: Ques
           )}
         </Empty>
       ) : (
-        <div className="overflow-x-auto border-t border-line">
+        <div ref={scroller} className="overflow-x-auto border-t border-line">
           <table className="w-full min-w-[1420px] border-collapse text-[13px]">
             <thead>
               <tr className="border-b border-line">

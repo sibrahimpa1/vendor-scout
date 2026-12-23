@@ -277,7 +277,7 @@ export function TryCall() {
                       <div className="flex items-baseline justify-between gap-4">
                         <span className="text-[13px] text-faint">{f.label}</span>
                         <span className={cx("text-right text-sm", a ? "font-medium text-ink" : "text-faint")}>
-                          {a ? a.display : phase === "ended" ? "No answer" : "Not asked yet"}
+                          {a ? a.display : phase === "ended" ? "Not collected" : "Not asked yet"}
                           {a && <CheckMark confidence={a.confidence} />}
                         </span>
                       </div>

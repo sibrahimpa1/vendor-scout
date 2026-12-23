@@ -128,7 +128,7 @@ export function CallView({ id }: { id: string }) {
                       title="Show the line this came from"
                     >
                       <span className="shrink-0 text-faint">{f.label}</span>
-                      <span className="min-w-0 text-right text-ink">
+                      <span className="min-w-0 text-right text-ink [overflow-wrap:anywhere]">
                         {a.display}
                         <CheckMark confidence={a.confidence} />
                       </span>

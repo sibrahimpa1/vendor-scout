@@ -511,7 +511,7 @@ export function RunView({ id }: { id: string }) {
               ]}
             />
             <p className="num text-xs text-muted" title="Minutes on the line and the estimated cost. The demo makes no real calls.">
-              {st.approved} approved, {st.reached} reached, {plural(st.calls, "call")}, {Math.round(st.minutes)} min, about {cost(st.cost)}
+              {st.approved} on the list, {st.reached} reached, {plural(st.calls, "call")}, {Math.round(st.minutes)} min, about {cost(st.cost)}
             </p>
           </div>
           {tab === "summary" && <RunSummary s={s} run={run} set={set} st={st} />}

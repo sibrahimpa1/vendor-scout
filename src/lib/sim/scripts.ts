@@ -66,7 +66,7 @@ function qa(a: Args, turns: Turn[], opts: { stopAfterNo?: string; unknown?: stri
 function readBack(a: Args, answered: string[]): string {
   const parts = a.set.fields
     .filter((f) => answered.includes(f.id) && f.id !== "contact")
-    .map((f) => `${f.label.toLowerCase()}: ${a.vendor.sim.truth[f.id].display.toLowerCase()}`);
+    .map((f) => `${f.label.toLowerCase()}: ${a.vendor.sim.truth[f.id].display}`);
   return `Let me read that back. ${parts.join("; ")}. Did I get that right?`;
 }
 
