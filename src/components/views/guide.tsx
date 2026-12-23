@@ -44,7 +44,7 @@ const TOUR: { title: string; text: string; href: string; go: string }[] = [
 ];
 
 const SCREENS: { name: string; href: string; text: string }[] = [
-  { name: "Overview", href: "/overview", text: "What is waiting for a person, the run that is calling now, and the latest results." },
+  { name: "Overview", href: "/overview", text: "The four steps of a run, what is waiting for a person, the run that is calling now, and the latest results." },
   { name: "Runs", href: "/runs", text: "Every search, with its own page. A run page has four tabs: Summary, Progress (each vendor's state), Review table (every answer) and Call log (every call, with its transcript)." },
   { name: "Callbacks", href: "/callbacks", text: "Calls still owed: a vendor asked to be called at a set time, rang back after a voicemail, or asked for a person." },
   { name: "Talk to it", href: "/try", text: "A live conversation with the real agent, in your browser. No phone number is used." },

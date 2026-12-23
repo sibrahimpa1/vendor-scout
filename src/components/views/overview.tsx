@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowRight, BookOpen, FastForward, ListChecks, ListTodo, Plus } from "lucide-react";
+import { ArrowRight, BookOpen, ChevronDown, FastForward, ListChecks, ListTodo, PhoneCall, Plus, Route, Search, TableProperties, UserCheck } from "lucide-react";
 import Link from "next/link";
+import { type ReactNode, useState } from "react";
 import { LineCard } from "@/components/bits";
 import { VerdictPill } from "@/components/fit";
 import { PageSkeleton } from "@/components/shell";
@@ -13,6 +14,79 @@ import { getSet } from "@/lib/question-sets";
 import { formatWhen } from "@/lib/rules";
 import { actions, useApp } from "@/lib/store";
 import { runStats } from "@/lib/view";
+
+const STEPS: { icon: ReactNode; title: string; who: "You" | "Agent"; text: string; here: string }[] = [
+  { icon: <Search />, title: "Search", who: "You", text: "Pick a US city, the questions to ask and what the job needs. The agent lists the vendors near it.", here: "New run" },
+  { icon: <UserCheck />, title: "Approve", who: "You", text: "Tick who to call on the list that comes back. Nobody is called before that.", here: "Needs you" },
+  { icon: <PhoneCall />, title: "Calls", who: "Agent", text: "It phones several vendors at once with the same questions, leaves a voicemail, calls back when asked, and passes on anyone who wants a person.", here: "Calling now" },
+  { icon: <TableProperties />, title: "Review", who: "You", text: "The answers land in one ranked table. Click a value to read the vendor's own words, then approve the row.", here: "Needs you, Latest results" },
+];
+
+const HOWTO_KEY = "vendor-scout-howto";
+
+/** The four steps of a run and where each one shows on this page. Stays closed once a visitor closes it. */
+function HowItWorks() {
+  const [open, setOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem(HOWTO_KEY) !== "closed";
+    } catch {
+      return true;
+    }
+  });
+  return (
+    <Card className="rise mb-4">
+      <details
+        open={open}
+        className="group"
+        onToggle={(e) => {
+          const now = e.currentTarget.open;
+          setOpen(now);
+          try {
+            window.localStorage.setItem(HOWTO_KEY, now ? "open" : "closed");
+          } catch {
+            // Private mode: the section just opens again next time.
+          }
+        }}
+      >
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h2 className="chip">
+              <span className="chip-icon" aria-hidden="true">
+                <Route />
+              </span>
+              How it works
+            </h2>
+            <span className="text-xs text-faint">A run has four steps. Three are yours, the calling is the agent&apos;s</span>
+          </span>
+          <span className="inline-flex min-h-9 items-center gap-1 text-xs text-muted group-hover:text-ink">
+            {open ? "Hide" : "Show"}
+            <ChevronDown size={14} className="transition-transform duration-150 group-open:rotate-180" aria-hidden="true" />
+          </span>
+        </summary>
+        <ol className="grid grid-cols-1 gap-3 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-4">
+          {STEPS.map((st, i) => (
+            <li key={st.title} className="flex flex-col rounded-xl border border-line bg-surface-2/60 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className={cx("flex h-9 w-9 items-center justify-center rounded-lg [&>svg]:h-[18px] [&>svg]:w-[18px]", st.who === "Agent" ? "bg-accent-soft text-accent" : "bg-good-soft text-good")} aria-hidden="true">
+                  {st.icon}
+                </span>
+                <Pill tone={st.who === "Agent" ? "accent" : "good"}>{st.who}</Pill>
+              </div>
+              <h3 className="display mt-3 text-[15px] text-ink">
+                <span className="num mr-1.5 text-faint">{i + 1}</span>
+                {st.title}
+              </h3>
+              <p className="mt-1 flex-1 text-xs leading-snug text-muted">{st.text}</p>
+              <p className="mt-3 border-t border-line pt-2.5 text-xs text-faint">
+                On this page: <span className="text-ink">{st.here}</span>
+              </p>
+            </li>
+          ))}
+        </ol>
+      </details>
+    </Card>
+  );
+}
 
 /** Three things: what waits for a person, what the agent is doing now, and the latest results. */
 export function Overview() {
@@ -59,6 +133,8 @@ export function Overview() {
           </Link>
         </div>
       </header>
+
+      <HowItWorks />
 
       <div className={cx("grid grid-cols-1 gap-4", calling && "lg:grid-cols-5")}>
         <div className={cx("space-y-4", calling && "lg:col-span-3")}>
